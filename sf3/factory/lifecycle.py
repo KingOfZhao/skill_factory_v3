@@ -210,6 +210,16 @@ class LifecycleOrchestrator:
                 setattr(node, k, v)
             after_score = node.validation_score
 
+        # Convenience denormalisations.
+        are_edges_written = (
+            (are_report_obj.edges_created + are_report_obj.edges_updated)
+            if are_report_obj is not None
+            else 0
+        )
+        r9_applied = sum(
+            1 for p in optimize_patches if p["rule"].startswith("R9_")
+        )
+
         return ReflectReport(
             skill_id=node.id,
             shallow=shallow,
@@ -221,6 +231,8 @@ class LifecycleOrchestrator:
             optimize_patches=optimize_patches,
             optimize_improvement=optimize_improvement,
             are_report=are_report_obj,
+            are_edges_written=are_edges_written,
+            r9_applied=r9_applied,
             rollback_triggered=rollback_triggered,
             rollback_reason=rollback_reason,
             notes=notes,

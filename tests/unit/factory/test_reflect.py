@@ -81,6 +81,14 @@ def test_reflect_deep_with_are_embeds_are_report(monkeypatch: pytest.MonkeyPatch
     # Single-node corpus: target must have made it through Layer 1 at least.
     assert report.are_report.inputs >= 1
     assert report.rollback_triggered is False
+    # Convenience denormalisations: single-node corpus → 0 edges (need ≥2
+    # ranked survivors to form a depends_on chain). deep_llm not requested → 0 R9.
+    assert report.are_edges_written == 0
+    assert report.r9_applied == 0
+    # And these match the embedded AREReport.
+    assert report.are_edges_written == (
+        report.are_report.edges_created + report.are_report.edges_updated
+    )
 
 
 def test_reflect_deep_no_are_skips_are_round(monkeypatch: pytest.MonkeyPatch) -> None:

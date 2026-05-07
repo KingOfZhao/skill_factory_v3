@@ -62,6 +62,27 @@ class ReflectReport(BaseModel):
     # auditability; AREReport already caps weight_deltas at top-50.
     are_report: AREReport | None = None
 
+    # Convenience top-level summaries (denormalised from `are_report` /
+    # `optimize_patches` so reflect-success-rate dashboards do not need
+    # to walk the embedded objects):
+    are_edges_written: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "edges_created + edges_updated from the embedded AREReport. "
+            "0 when the ARE stage was skipped (shallow / --no-are)."
+        ),
+    )
+    r9_applied: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "Number of R9 LLM-rewrite patches applied this round "
+            "(rule prefix `R9_`). Caps at 2 per node thanks to the "
+            "once-per-optimize gate landed in Sprint 9 Step 2."
+        ),
+    )
+
     # Outer rollback safety net.
     rollback_triggered: bool = Field(
         default=False,
