@@ -10,7 +10,7 @@ Covers:
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -21,6 +21,7 @@ from sf3.caf.are_pipeline import (
     run_are,
 )
 from sf3.rvf.metaphor import (
+    LONG_TERM_AGE_DAYS,
     LONG_TERM_THRESHOLD,
     SHORT_TERM_THRESHOLD,
     scan_metaphor_with_threshold,
@@ -93,21 +94,28 @@ def test_are_report_rejects_negative_inputs() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _waste(content: str, suffix: str = "") -> WasteCorpusEntry:
+def _waste(
+    content: str,
+    suffix: str = "",
+    *,
+    age_days: int = 0,
+) -> WasteCorpusEntry:
+    """Build a WasteCorpusEntry whose ``created_at`` is ``age_days`` in the past."""
     return WasteCorpusEntry(
         waste_id=f"WASTE-{suffix or 'X'}",
         origin_skill_id="SK-Z",
         failure_reason="dummy",
         raw_payload={"id": "SK-Z", "content": content},
         status="pending_rvf",
-        created_at=datetime.utcnow(),
+        created_at=datetime.utcnow() - timedelta(days=age_days),
     )
 
 
 def test_metaphor_threshold_constants_match_user_spec() -> None:
-    # Spec from the user: short-term 0.72 / long-term 0.85.
+    # Spec from the user: short-term 0.72 / long-term 0.85, age cutoff 7d.
     assert SHORT_TERM_THRESHOLD == 0.72
     assert LONG_TERM_THRESHOLD == 0.85
+    assert LONG_TERM_AGE_DAYS == 7
 
 
 def test_metaphor_first_scan_has_no_neighbour() -> None:
@@ -116,37 +124,82 @@ def test_metaphor_first_scan_has_no_neighbour() -> None:
     out = scan_metaphor_with_threshold(_waste("totally fresh waste 0xAA"))
     assert "fragments" in out
     assert "max_similarity" in out
-    assert "passes_short_term" in out
-    assert "passes_long_term" in out
+    assert "age_days" in out
+    assert "is_aged" in out
+    assert "applied_threshold" in out
+    assert "passes" in out
     assert "revival_target" in out
-    assert out["thresholds"] == {"short_term": 0.72, "long_term": 0.85}
+    assert out["thresholds"] == {
+        "short_term": 0.72,
+        "long_term": 0.85,
+        "age_cutoff_days": 7,
+    }
 
 
-def test_metaphor_identical_text_two_passes_revives_long_term() -> None:
-    # Two scans on the same text → second must hit cosine ≈ 1.0 against the
-    # first one already in the KG, so passes both thresholds → long-term.
-    text = "deterministic identical fragment payload zzzz"
-    scan_metaphor_with_threshold(_waste(text, suffix="P1"))
-    second = scan_metaphor_with_threshold(_waste(text, suffix="P2"))
-    assert second["max_similarity"] is not None
-    assert second["max_similarity"] >= LONG_TERM_THRESHOLD
-    assert second["passes_long_term"] is True
+def test_metaphor_fresh_waste_uses_short_threshold_and_short_path() -> None:
+    # Two scans on the same text → second hits cosine ≈ 1.0 against the
+    # first one already in the KG. Fresh waste (age=0) uses 0.72 threshold
+    # and routes to short_term even when cosine ≥ 0.85.
+    text = "fresh waste sample text alpha-001"
+    scan_metaphor_with_threshold(_waste(text, suffix="F1", age_days=0))
+    second = scan_metaphor_with_threshold(_waste(text, suffix="F2", age_days=0))
+    assert second["is_aged"] is False
+    assert second["applied_threshold"] == 0.72
+    assert second["passes"] is True
+    assert second["revival_target"] == "short_term"
+
+
+def test_metaphor_aged_waste_uses_long_threshold_and_long_path() -> None:
+    # Same trick, but the second scan is on a 30-day-old waste → it must
+    # clear the stricter 0.85 threshold; cosine ≈ 1.0 satisfies that, so it
+    # routes to the long_term revive path.
+    text = "aged waste sample text beta-002"
+    scan_metaphor_with_threshold(_waste(text, suffix="A1", age_days=30))
+    second = scan_metaphor_with_threshold(_waste(text, suffix="A2", age_days=30))
+    assert second["is_aged"] is True
+    assert second["applied_threshold"] == 0.85
+    assert second["passes"] is True
     assert second["revival_target"] == "long_term"
 
 
-def test_metaphor_threshold_short_only_when_close_but_not_identical() -> None:
-    # Pick a custom long_threshold that is impossible to reach (>1.0 cap is
-    # enforced by valid_confidence clamping but the boolean still works).
-    text = "another deterministic fragment 1234"
-    scan_metaphor_with_threshold(_waste(text, suffix="A1"))
-    out = scan_metaphor_with_threshold(
-        _waste(text, suffix="A2"),
-        short_threshold=0.5,
-        long_threshold=2.0,  # impossible to pass
+def test_metaphor_aged_waste_below_long_threshold_does_not_revive() -> None:
+    # Different text → cosine drops below 0.85, aged waste must not revive.
+    scan_metaphor_with_threshold(
+        _waste("some seed text gamma-003", suffix="S1", age_days=30)
     )
-    assert out["passes_short_term"] is True
-    assert out["passes_long_term"] is False
-    assert out["revival_target"] == "short_term"
+    out = scan_metaphor_with_threshold(
+        _waste("completely unrelated text zeta-999", suffix="S2", age_days=30)
+    )
+    assert out["is_aged"] is True
+    assert out["applied_threshold"] == 0.85
+    # Cosine on independent SHA-derived embeddings is far from 0.85.
+    assert out["passes"] is False
+    assert out["revival_target"] is None
+
+
+def test_metaphor_age_cutoff_is_inclusive() -> None:
+    # age_days == 7 with default cutoff=7 must be classified as aged.
+    out = scan_metaphor_with_threshold(
+        _waste("boundary test", suffix="B1", age_days=7),
+    )
+    assert out["is_aged"] is True
+    out_fresh = scan_metaphor_with_threshold(
+        _waste("boundary test 2", suffix="B2", age_days=6),
+    )
+    assert out_fresh["is_aged"] is False
+
+
+def test_metaphor_now_override_is_deterministic() -> None:
+    # The ``now`` parameter lets a caller pin the reference clock so age
+    # computation is deterministic in tests / replays.
+    fixed_now = datetime(2030, 1, 10, 12, 0, 0)
+    out = scan_metaphor_with_threshold(
+        _waste("clock-pinned content", suffix="C1", age_days=0),
+        now=fixed_now,
+    )
+    # The waste was just created (age_days=0 means created_at = now()), but
+    # we override now to far-future → effective age is huge → aged.
+    assert out["is_aged"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -177,9 +230,39 @@ def test_run_are_emits_report_on_three_nodes() -> None:
     assert report.edges_visited == 2
     assert report.edges_created == 2
     assert report.edges_updated == 0
-    # All four CAF layers ran (timing recorded).
-    assert "caf_4layer_ms" in report.timing_ms
+    # Every cascade layer recorded its own timing key.
+    assert "layer1_mosa_ms" in report.timing_ms
+    assert "layer2_seer_ms" in report.timing_ms
+    assert "layer3_sparge_ms" in report.timing_ms
+    assert "layer4_spc_ms" in report.timing_ms
     assert "edge_writeback_ms" in report.timing_ms
+
+
+def test_run_are_cascade_respects_layer_order() -> None:
+    """Cascade invariant: ``layer1 ⊇ layer2 ⊇ layer3 ⊇ layer4``.
+
+    The previous parallel-ensemble could let a node skip Layer 2 by passing
+    Layer 1 ∩ Layer 3 directly. The cascade must not.
+    """
+    reset_edge_store()
+    # SK-LOW has signal_weight 0.3 < the default Layer 2 gate (0.5) so it
+    # MUST be cut by Layer 2 and never reach Layers 3 / 4.
+    nodes = [
+        _node(high_quality(), sid="SK-HIGH", signal=0.9),
+        _node(minimal_p0(), sid="SK-MID", signal=0.7),
+        _node(waste_origin(), sid="SK-LOW", signal=0.3),
+    ]
+    report = run_are(nodes)
+    # Layer 2 dropped one node → layer 3 / 4 strictly smaller than layer 1.
+    assert report.layer1_kept == 3
+    assert report.layer2_kept == 2
+    assert report.layer3_routed == 2
+    assert report.layer4_curriculum == 2
+    # The cut node must not appear in any edge produced by the round.
+    survivor_ids = {
+        e["source_id"] for e in report.weight_deltas
+    } | {e["target_id"] for e in report.weight_deltas}
+    assert "SK-LOW" not in survivor_ids
 
 
 def test_run_are_idempotent_second_call_only_updates() -> None:
@@ -198,14 +281,39 @@ def test_run_are_idempotent_second_call_only_updates() -> None:
 
 
 def test_run_are_metaphor_scan_counts_revivals() -> None:
+    """Aged waste (>= 7 days) with cosine ≥ 0.85 routes to long-term.
+
+    Fresh waste (age=0) on the same text would route to short-term instead
+    — we exercise the aged path here so the assertion is non-trivial.
+    """
     reset_edge_store()
     nodes = [_node(minimal_p0(), sid="SK-A", signal=0.5)]
     text = "shared waste text for metaphor revival"
-    waste = [_waste(text, suffix="W1"), _waste(text, suffix="W2")]
+    waste = [
+        _waste(text, suffix="W1", age_days=30),
+        _waste(text, suffix="W2", age_days=30),
+    ]
     report = run_are(nodes, waste=waste)
     assert report.waste_scanned == 2
-    # Second waste with identical text against first ⇒ long-term revive.
+    # Second waste with identical text against first ⇒ cosine ≈ 1.0 ≥ 0.85,
+    # and aged ⇒ long-term revive.
     assert report.waste_revived_long >= 1
+
+
+def test_run_are_fresh_waste_routes_to_short_term() -> None:
+    """Fresh waste (age=0) with cosine ≥ 0.72 routes to short-term path,
+    even when cosine ≥ 0.85 — the age gate is the decision maker."""
+    reset_edge_store()
+    nodes = [_node(minimal_p0(), sid="SK-A", signal=0.5)]
+    text = "fresh waste text for short-term routing"
+    waste = [
+        _waste(text, suffix="FW1", age_days=0),
+        _waste(text, suffix="FW2", age_days=0),
+    ]
+    report = run_are(nodes, waste=waste)
+    assert report.waste_scanned == 2
+    assert report.waste_revived_short >= 1
+    assert report.waste_revived_long == 0  # fresh → never long-term
 
 
 # ---------------------------------------------------------------------------

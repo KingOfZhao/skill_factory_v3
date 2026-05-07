@@ -1,0 +1,74 @@
+{
+  "ran_at": "2026-05-07T08:42:02.359990",
+  "inputs": 9,
+  "layer1_kept": 8,
+  "layer2_kept": 8,
+  "layer3_routed": 8,
+  "layer4_curriculum": 8,
+  "edges_visited": 7,
+  "edges_created": 7,
+  "edges_updated": 0,
+  "waste_scanned": 0,
+  "waste_revived_short": 0,
+  "waste_revived_long": 0,
+  "timing_ms": {
+    "layer1_mosa_ms": 0.012,
+    "layer2_seer_ms": 0.01,
+    "layer3_sparge_ms": 0.015,
+    "layer4_spc_ms": 0.462,
+    "edge_writeback_ms": 0.282,
+    "metaphor_scan_ms": 0.0
+  },
+  "notes": [],
+  "weight_deltas": [
+    {
+      "edge_id": "E-A6139D3E",
+      "source_id": "SK-FIGMA-FLUTTER-V3-MONO",
+      "target_id": "SK-FIGMA-FLUTTER-V3-ASSET",
+      "before": 0.0,
+      "after": 0.9375
+    },
+    {
+      "edge_id": "E-682771C4",
+      "source_id": "SK-FIGMA-FLUTTER-V3-ASSET",
+      "target_id": "SK-FIGMA-FLUTTER-V3-PIXDIFF",
+      "before": 0.0,
+      "after": 0.8125
+    },
+    {
+      "edge_id": "E-99CFBC8C",
+      "source_id": "SK-FIGMA-FLUTTER-V3-PIXDIFF",
+      "target_id": "SK-FIGMA-FLUTTER-V3-URLP",
+      "before": 0.0,
+      "after": 0.6875
+    },
+    {
+      "edge_id": "E-0F5F4785",
+      "source_id": "SK-FIGMA-FLUTTER-V3-URLP",
+      "target_id": "SK-FIGMA-FLUTTER-V3-XLATE",
+      "before": 0.0,
+      "after": 0.5625
+    },
+    {
+      "edge_id": "E-41F0AED0",
+      "source_id": "SK-FIGMA-FLUTTER-V3-XLATE",
+      "target_id": "SK-28A57450",
+      "before": 0.0,
+      "after": 0.4375
+    },
+    {
+      "edge_id": "E-1F5D2FFA",
+      "source_id": "SK-28A57450",
+      "target_id": "SK-5E07500E",
+      "before": 0.0,
+      "after": 0.3125
+    },
+    {
+      "edge_id": "E-4F454111",
+      "source_id": "SK-5E07500E",
+      "target_id": "SK-94F9C20B",
+      "before": 0.0,
+      "after": 0.1875
+    }
+  ]
+}

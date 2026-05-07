@@ -1,32 +1,36 @@
 """sf3.caf.are_pipeline — Attention-Residual-Engine round (Sprint 9 Step 1).
 
-The ARE round bridges the existing CAF 4-layer pipeline (MoSA × SeerAttention
-× SpargeAttn × SPCNet, see :mod:`sf3.caf.pipeline`) with the SkillGraph edges
-and the FAISS metaphor RVF revival policy:
+The ARE round runs a **real** sparse-routing cascade against the existing
+four CAF papers and writes attention residuals back to SkillGraph edges::
 
-1. Run :func:`sf3.caf.pipeline.process_batch` on the input SkillNodes —
-   produces the post-curriculum survivor set ``layer4_kept``.
-2. For every survivor, compute / refresh ``NetworkEdge.attention_residual_weight``
-   between consecutive nodes (ranked by ``signal_weight``); the new weight is
-   the Layer 4 normalised position score.
-3. For every supplied ``WasteCorpusEntry``, run
-   :func:`sf3.rvf.metaphor.scan_metaphor_with_threshold` and surface revival
-   counts (short ≥0.72, long ≥0.85).
-4. Emit an :class:`AREReport` with all bookkeeping.
+    nodes ─MoSA(top-k)─▶ nodes_1 ─Seer(gate)─▶ nodes_2
+           ─Sparge(channels)─▶ nodes_3 ─SPC(curriculum)─▶ survivors
+           ─▶ NetworkEdge.attention_residual_weight
 
-The pipeline is **idempotent** — calling it twice on the same input only
-updates ``attention_residual_weight`` (no duplicate edges) and re-scans the
-same waste against the freshly-grown KG.
+Each later layer consumes the survivors of the previous one — so
+``len(nodes_1) ≥ len(nodes_2) ≥ len(nodes_3) ≥ len(survivors)``. The
+``sf3.caf.pipeline.process_batch`` helper is kept untouched (it implements
+the Sprint-4 "parallel + AND" ensemble used elsewhere) — ARE bypasses it
+to land the cascade design without breaking that ensemble's other callers.
+
+For every supplied :class:`WasteCorpusEntry`, the round also calls
+:func:`sf3.rvf.metaphor.scan_metaphor_with_threshold` with **age-gated**
+thresholds (fresh < 7 days → 0.72, aged ≥ 7 days → 0.85).
+
+The pipeline is **idempotent**: same inputs, same ``signal_weight`` → same
+``attention_residual_weight`` → no edge churn on a re-run.
 """
 
 from __future__ import annotations
 
-import asyncio
 import time
 import uuid
 from collections.abc import Iterable
 
-from sf3.caf.pipeline import process_batch
+from sf3.caf.layer1_sparse import Layer1Sparse
+from sf3.caf.layer2_gate import Layer2Gate
+from sf3.caf.layer3_router import Layer3Router
+from sf3.caf.layer4_curriculum import Layer4Curriculum
 from sf3.rvf.metaphor import scan_metaphor_with_threshold
 from sf3.schema import (
     AREReport,
@@ -133,42 +137,44 @@ def run_are(
         Optional WasteCorpusEntry iterable to scan via the metaphor RVF
         threshold lookup. Defaults to no scan when ``None``.
     top_k, threshold, channels, recall_cycle
-        Forwarded to :func:`sf3.caf.pipeline.process_batch`.
+        Knobs for the four cascade layers (MoSA top_k / Seer threshold /
+        Sparge channels / SPC recall_cycle).
     """
     nodes_list = list(nodes)
     waste_list = list(waste or [])
 
     timing: dict[str, float] = {}
 
-    # ── Layer 1-4 (re-uses existing CAF pipeline) ─────────────────
+    # ── Real cascade: each layer consumes the previous layer's output ─────
+    # Layer 1 (MoSA): top-k by signal_weight from the full input.
     t0 = time.perf_counter()
-    survivors: list[SkillNode] = asyncio.run(
-        process_batch(
-            nodes_list,
-            t=0,
-            top_k=top_k,
-            threshold=threshold,
-            channels=channels,
-            recall_cycle=recall_cycle,
-        )
+    nodes_1 = Layer1Sparse(top_k=top_k).select(nodes_list)
+    timing["layer1_mosa_ms"] = (time.perf_counter() - t0) * 1000
+
+    # Layer 2 (SeerAttention): gate threshold on whatever Layer 1 kept.
+    t0 = time.perf_counter()
+    nodes_2 = Layer2Gate(threshold=threshold).filter(nodes_1)
+    timing["layer2_seer_ms"] = (time.perf_counter() - t0) * 1000
+
+    # Layer 3 (SpargeAttn): channel routing on whatever Layer 2 kept.
+    t0 = time.perf_counter()
+    routed = Layer3Router(channels=channels).route(nodes_2)
+    nodes_3 = [n for ch_nodes in routed.values() for n in ch_nodes]
+    l3_routed = len(nodes_3)
+    timing["layer3_sparge_ms"] = (time.perf_counter() - t0) * 1000
+
+    # Layer 4 (SPCNet): curriculum on the cascade survivors.
+    # Pass nodes_3 as all three list/dict args so the existing
+    # Layer4Curriculum.curriculum_adjust intersection is a no-op (since
+    # nodes_3 ⊆ nodes_2 ⊆ nodes_1 by construction in this cascade).
+    t0 = time.perf_counter()
+    survivors = Layer4Curriculum(recall_cycle=recall_cycle).curriculum_adjust(
+        nodes_3, nodes_3, {0: nodes_3}, t=0
     )
-    timing["caf_4layer_ms"] = (time.perf_counter() - t0) * 1000
+    timing["layer4_spc_ms"] = (time.perf_counter() - t0) * 1000
 
-    # NB: process_batch returns the layer-4 survivor list. We can't recover
-    # per-layer counts cheaply (the existing API throws them away), so we
-    # report layer4 = len(survivors) and best-effort approximate the others
-    # by re-running the lightweight selectors. This keeps the public CAF API
-    # stable; a richer per-layer telemetry surface is plan §6.5.2 P2.
-    from sf3.caf.layer1_sparse import Layer1Sparse
-    from sf3.caf.layer2_gate import Layer2Gate
-    from sf3.caf.layer3_router import Layer3Router
-
-    t0 = time.perf_counter()
-    l1_kept = len(Layer1Sparse(top_k=top_k).select(nodes_list))
-    l2_kept = len(Layer2Gate(threshold=threshold).filter(nodes_list))
-    l3_routed_dict = Layer3Router(channels=channels).route(nodes_list)
-    l3_routed = sum(len(v) for v in l3_routed_dict.values())
-    timing["per_layer_telemetry_ms"] = (time.perf_counter() - t0) * 1000
+    l1_kept = len(nodes_1)
+    l2_kept = len(nodes_2)
 
     # ── Edge bookkeeping (write attention_residual_weight) ────────
     t0 = time.perf_counter()
@@ -197,17 +203,22 @@ def run_are(
     notes: list[str] = []
     for w in waste_list:
         result = scan_metaphor_with_threshold(w)
-        if result["passes_long_term"]:
+        if not result["passes"]:
+            continue
+        cos = result["max_similarity"]
+        thr = result["applied_threshold"]
+        age = result["age_days"]
+        if result["is_aged"]:
             waste_revived_long += 1
             notes.append(
                 f"waste {w.waste_id} → long-term revive "
-                f"(cos={result['max_similarity']:.3f})"
+                f"(age={age}d, cos={cos:.3f}≥{thr})"
             )
-        elif result["passes_short_term"]:
+        else:
             waste_revived_short += 1
             notes.append(
                 f"waste {w.waste_id} → short-term inject "
-                f"(cos={result['max_similarity']:.3f})"
+                f"(age={age}d, cos={cos:.3f}≥{thr})"
             )
     timing["metaphor_scan_ms"] = (time.perf_counter() - t0) * 1000
 

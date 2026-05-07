@@ -1,13 +1,21 @@
 """rvf/metaphor.py — metaphor RVF: store + cosine-scan the salvaged embedding.
 
 Sprint 9 Step 1 added :func:`scan_metaphor_with_threshold` which exposes a
-cosine-similarity reverse lookup against the in-memory KG with the
-user-specified thresholds:
+cosine-similarity reverse lookup against the in-memory KG with two
+**age-gated** thresholds:
 
-    * **short-term**  ≥ 0.72  → fragment can be re-injected as a hard-negative
-    * **long-term**   ≥ 0.85  → waste node is revived back to active SkillNode
+    * fresh waste (``age_days < long_term_age_days``)  ⇒ short threshold 0.72
+      → fragment can be re-injected as a hard-negative.
+    * aged  waste (``age_days ≥ long_term_age_days``)  ⇒ long  threshold 0.85
+      → waste node is revived back to an active SkillNode (long-term path).
 
-The threshold knobs come from the v3.2 plan §6.5.3 (RVF revival policy). When
+The age gate prevents stale waste (already past the forgetting curve, plan
+§6.5.3 / DEAN ``time_decay_tau``) from being trivially revived through the
+permissive 0.72 threshold. Sprint-9-step-1 review (post-mortem) flagged the
+original "cosine-magnitude-only" routing as a precision regression — fixed
+here.
+
+Threshold knobs come from the v3.2 plan §6.5.3 (RVF revival policy). When
 ``faiss-cpu`` is installed in a future sprint, the module-singleton ``_KG``
 will be swapped for a persistent index without changing the public API.
 """
@@ -16,6 +24,7 @@ from __future__ import annotations
 
 import math
 import uuid
+from datetime import datetime
 from typing import Any
 
 from sf3.papers.memory_self_regen import MemorySelfRegenerator
@@ -26,8 +35,9 @@ from sf3.schema import RVFFragment, WasteCorpusEntry
 _KG = SlidingAttnKG(window=128)
 
 # User-specified thresholds (Sprint 9 Step 1).
-SHORT_TERM_THRESHOLD = 0.72
-LONG_TERM_THRESHOLD = 0.85
+SHORT_TERM_THRESHOLD = 0.72   # applied to fresh waste (age < age cutoff)
+LONG_TERM_THRESHOLD = 0.85    # applied to aged waste (age ≥ age cutoff)
+LONG_TERM_AGE_DAYS = 7        # waste age (days) cutoff between fresh / aged
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -69,21 +79,45 @@ def scan_metaphor_with_threshold(
     *,
     short_threshold: float = SHORT_TERM_THRESHOLD,
     long_threshold: float = LONG_TERM_THRESHOLD,
+    long_term_age_days: int = LONG_TERM_AGE_DAYS,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Cosine-scan the KG for the waste's embedding and decide revival.
 
-    Returns a payload with:
+    The revival path is selected by **waste age**, not by cosine magnitude:
 
-    * ``fragments``           — the same RVFFragment list as :func:`scan_metaphor`
-    * ``max_similarity``      — best cosine match found in the sliding KG
-                                 (None if KG is empty before this scan)
-    * ``passes_short_term``   — bool, ``max_similarity ≥ short_threshold``
-    * ``passes_long_term``    — bool, ``max_similarity ≥ long_threshold``
-    * ``revival_target``      — one of ``"long_term"``, ``"short_term"``, ``None``;
-                                 callers (ARE) use this to upgrade the waste
-                                 back to an active SkillNode (long-term) or to
-                                 re-inject it as a contrastive hard-negative
-                                 (short-term)
+    * ``age_days < long_term_age_days`` (fresh) ⇒ apply ``short_threshold``;
+      a pass becomes ``revival_target="short_term"`` (hard-negative inject).
+    * ``age_days ≥ long_term_age_days`` (aged)  ⇒ apply ``long_threshold``;
+      a pass becomes ``revival_target="long_term"`` (revive to active node).
+
+    This rejects the precision regression where stale waste — already past
+    the DEAN forgetting curve — could be revived via the permissive 0.72
+    threshold just because cosine was high.
+
+    Parameters
+    ----------
+    short_threshold, long_threshold:
+        Cosine cutoffs for fresh / aged buckets respectively.
+    long_term_age_days:
+        Day cutoff between fresh and aged. ``≥`` is aged.
+    now:
+        Override for ``datetime.utcnow()``; tests pin this for deterministic
+        age computation.
+
+    Returns
+    -------
+    dict
+        * ``fragments``           — same as :func:`scan_metaphor`
+        * ``max_similarity``      — best cosine match (None if KG empty)
+        * ``age_days``            — waste age in days at scan time
+        * ``is_aged``             — bool, ``age_days ≥ long_term_age_days``
+        * ``applied_threshold``   — float, the threshold actually used
+        * ``passes``              — bool, ``max_similarity ≥ applied_threshold``
+        * ``revival_target``      — ``"long_term"`` / ``"short_term"`` /
+                                     ``None`` if not passing the age-gated
+                                     threshold
+        * ``thresholds``          — both raw cutoffs + age cutoff for audit
     """
     text = (
         waste.raw_payload.get("content")
@@ -117,23 +151,30 @@ def scan_metaphor_with_threshold(
         )
     ]
 
-    passes_short = max_sim is not None and max_sim >= short_threshold
-    passes_long = max_sim is not None and max_sim >= long_threshold
-    if passes_long:
-        revival_target: str | None = "long_term"
-    elif passes_short:
-        revival_target = "short_term"
+    # ── age gate: pick threshold based on how long the waste has been around
+    reference = now or datetime.utcnow()
+    # ``waste.created_at`` is a naive datetime in this project (validate_or_waste
+    # uses ``datetime.utcnow()``); subtraction is therefore safe.
+    age_days = max(0, (reference - waste.created_at).days)
+    is_aged = age_days >= long_term_age_days
+    applied_threshold = long_threshold if is_aged else short_threshold
+    passes = max_sim is not None and max_sim >= applied_threshold
+    if not passes:
+        revival_target: str | None = None
     else:
-        revival_target = None
+        revival_target = "long_term" if is_aged else "short_term"
 
     return {
         "fragments": fragments,
         "max_similarity": max_sim,
-        "passes_short_term": passes_short,
-        "passes_long_term": passes_long,
+        "age_days": age_days,
+        "is_aged": is_aged,
+        "applied_threshold": applied_threshold,
+        "passes": passes,
         "revival_target": revival_target,
         "thresholds": {
             "short_term": short_threshold,
             "long_term": long_threshold,
+            "age_cutoff_days": long_term_age_days,
         },
     }
