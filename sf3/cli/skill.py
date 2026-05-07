@@ -418,6 +418,15 @@ def skill_reflect(
         "--limit",
         help="Cap the number of nodes processed when --all is set (0 = no cap).",
     ),
+    order: str = typer.Option(
+        "signal_desc",
+        "--order",
+        help=(
+            "Sort corpus before --limit. One of: signal_desc (default), signal_asc, "
+            "score_desc, score_asc. Aliases 'desc' / 'asc' map to signal_desc / signal_asc. "
+            "Use score_asc to target 'weakest validation_score first' (largest improvement headroom)."
+        ),
+    ),
     continue_on_error: bool = typer.Option(
         True,
         "--continue-on-error/--fail-fast",
@@ -498,6 +507,22 @@ def skill_reflect(
             reason="--file is not supported with --all; use SQLite-backed corpus.",
         )
         raise typer.Exit(code=2)
+    if order not in (
+        "signal_desc",
+        "signal_asc",
+        "score_desc",
+        "score_asc",
+        "desc",
+        "asc",
+    ):
+        fail(
+            "invalid_flag",
+            reason=(
+                f"--order must be one of signal_desc/signal_asc/score_desc/score_asc, "
+                f"got {order!r}."
+            ),
+        )
+        raise typer.Exit(code=2)
 
     # ── Batch path ─────────────────────────────────────────────────────
     if all_:
@@ -506,6 +531,7 @@ def skill_reflect(
             no_are=no_are,
             deep_llm=deep_llm,
             limit=limit,
+            order=order,
             continue_on_error=continue_on_error,
             dry_run=dry_run,
             as_json=as_json,
@@ -618,6 +644,7 @@ def _skill_reflect_batch(
     no_are: bool,
     deep_llm: bool,
     limit: int,
+    order: str,
     continue_on_error: bool,
     dry_run: bool,
     as_json: bool,
@@ -660,6 +687,7 @@ def _skill_reflect_batch(
         run_are=not no_are,
         are_waste=waste,
         limit=limit,
+        order=order,
         continue_on_error=continue_on_error,
     )
 

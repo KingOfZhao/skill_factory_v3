@@ -235,8 +235,10 @@ def test_reflect_batch_happy_path_reports_and_aggregates() -> None:
         "SK-FIX-MULTI-01",
         "SK-FIX-MULTI-02",
     ]
-    assert summary["ordering"] == "signal_weight_desc"
+    assert summary["ordering"] == "signal_desc"
     assert summary["are_corpus_size"] == 3
+    # Default order is signal_desc, and the synthesised corpus is already
+    # DESC by signal_weight, so the first report is the strongest node.
     # Aggregates reach into the per-node ReflectReport totals.
     assert summary["aggregates"]["delta_score_total"] == pytest.approx(
         sum(r["after_validation_score"] - r["before_validation_score"]
@@ -268,6 +270,68 @@ def test_reflect_batch_limit_caps_corpus_size() -> None:
         "SK-FIX-MULTI-00",
         "SK-FIX-MULTI-01",
     ]
+
+
+def test_reflect_batch_signal_asc_picks_weakest_signal() -> None:
+    """`order='signal_asc'` + `limit=2` picks the two weakest by signal_weight."""
+    nodes = _multi_corpus(5)  # signal_weights 0.90, 0.85, 0.80, 0.75, 0.70
+    summary = LifecycleOrchestrator().reflect_batch(
+        nodes, run_are=False, limit=2, order="signal_asc"
+    )
+    assert summary["ordering"] == "signal_asc"
+    assert summary["node_count"] == 2
+    # Weakest two: signal_weight 0.70 (MULTI-04) then 0.75 (MULTI-03).
+    assert [r["skill_id"] for r in summary["reports"]] == [
+        "SK-FIX-MULTI-04",
+        "SK-FIX-MULTI-03",
+    ]
+
+
+def test_reflect_batch_score_asc_picks_weakest_score() -> None:
+    """`order='score_asc'` sorts by validation_score, not signal_weight."""
+    nodes = _multi_corpus(4)
+    # Rewrite validation_scores so the ASC-by-score order differs from
+    # the ASC-by-signal_weight order.
+    #   node  signal_weight  validation_score
+    #   00    0.90           0.80  ← weakest score
+    #   01    0.85           0.99
+    #   02    0.80           0.90
+    #   03    0.75           0.95
+    nodes[0].validation_score = 0.80
+    nodes[1].validation_score = 0.99
+    nodes[2].validation_score = 0.90
+    nodes[3].validation_score = 0.95
+
+    summary = LifecycleOrchestrator().reflect_batch(
+        nodes, run_are=False, limit=2, order="score_asc"
+    )
+    assert summary["ordering"] == "score_asc"
+    # score_asc: 0.80, 0.90 → MULTI-00, MULTI-02
+    assert [r["skill_id"] for r in summary["reports"]] == [
+        "SK-FIX-MULTI-00",
+        "SK-FIX-MULTI-02",
+    ]
+
+
+def test_reflect_batch_legacy_order_aliases_resolve() -> None:
+    """`order='asc'` / `'desc'` remain accepted and surface as canonical."""
+    nodes = _multi_corpus(3)
+    s_asc = LifecycleOrchestrator().reflect_batch(
+        nodes, run_are=False, order="asc"
+    )
+    assert s_asc["ordering"] == "signal_asc"
+    s_desc = LifecycleOrchestrator().reflect_batch(
+        nodes, run_are=False, order="desc"
+    )
+    assert s_desc["ordering"] == "signal_desc"
+
+
+def test_reflect_batch_rejects_invalid_order() -> None:
+    """Anything outside the allow-list is a hard error at the orchestrator."""
+    with pytest.raises(ValueError, match="order must be"):
+        LifecycleOrchestrator().reflect_batch(
+            _multi_corpus(2), run_are=False, order="random"
+        )
 
 
 def test_reflect_batch_continue_on_error_swallows(monkeypatch: pytest.MonkeyPatch) -> None:

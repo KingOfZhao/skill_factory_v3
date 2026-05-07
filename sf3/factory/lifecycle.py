@@ -253,6 +253,7 @@ class LifecycleOrchestrator:
         run_are: bool = True,
         are_waste: Iterable[WasteCorpusEntry] | None = None,
         limit: int = 0,
+        order: str = "desc",
         continue_on_error: bool = True,
     ) -> dict[str, Any]:
         """Reflect every SkillNode in ``corpus`` (signal-weight-DESC)
@@ -288,8 +289,28 @@ class LifecycleOrchestrator:
         # actually batch-reflect with ARE on.
         from sf3.caf.are_pipeline import reset_edge_store
 
+        # Canonical values + legacy aliases (desc == signal_desc,
+        # asc == signal_asc from the first cut of --order).
+        _alias = {"desc": "signal_desc", "asc": "signal_asc"}
+        canonical = _alias.get(order, order)
+        valid = {"signal_desc", "signal_asc", "score_desc", "score_asc"}
+        if canonical not in valid:
+            raise ValueError(
+                f"order must be one of {sorted(valid | set(_alias))}, got {order!r}"
+            )
+        order = canonical
+
         materialised = list(corpus)
-        materialised.sort(key=lambda n: (-n.signal_weight, n.id))
+        # Stable sort: id is always the tie-break. Primary key flips sign
+        # based on the ordering the caller requested.
+        if order == "signal_desc":
+            materialised.sort(key=lambda n: (-n.signal_weight, n.id))
+        elif order == "signal_asc":
+            materialised.sort(key=lambda n: (n.signal_weight, n.id))
+        elif order == "score_desc":
+            materialised.sort(key=lambda n: (-n.validation_score, n.id))
+        else:  # score_asc
+            materialised.sort(key=lambda n: (n.validation_score, n.id))
         if limit > 0:
             materialised = materialised[:limit]
 
@@ -350,7 +371,7 @@ class LifecycleOrchestrator:
             "shallow": shallow,
             "deep_llm": deep_llm,
             "run_are": run_are,
-            "ordering": "signal_weight_desc",
+            "ordering": order,
             "are_corpus_size": len(snapshot_for_are),
             "errors": errors,
             "reports": [r.model_dump(mode="json") for r in reports],
