@@ -1,0 +1,152 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "skill-factory-v3"
+version = "3.2.0"
+description = "SKILL_factory v3 — AGI cognitive self-consistency operating system (paper-harvest -> skill-gen -> ARE -> collision -> NAS, single binary sf3)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "skill_factory team" },
+]
+keywords = ["agi", "skill-factory", "are", "neuro-symbolic", "skill-graph", "attention-residuals"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    # L3 schema (single source of truth)
+    "pydantic>=2.5,<3.0",
+    # L5 presentation (CLI)
+    "typer>=0.12,<1.0",
+    "rich>=13.7,<15.0",
+]
+
+[project.optional-dependencies]
+# Sprint 2+: paper harvest + LLM providers
+llm = [
+    "httpx>=0.27,<1.0",
+    "tenacity>=8.2,<10.0",  # retry decorator (Sprint 5 RVF)
+]
+# Sprint 4-6: ARE compute
+compute = [
+    "torch>=2.2,<3.0",
+    "sentence-transformers>=2.7,<5.0",
+    "faiss-cpu>=1.8,<2.0",
+    "networkx>=3.2,<4.0",
+    "sqlmodel>=0.0.16,<1.0",
+]
+# Sprint 7: NAS backends
+nas = [
+    "smbprotocol>=1.12,<2.0",       # SMB fallback backend
+    "boto3>=1.34,<2.0",              # S3-compatible (MinIO / R2)
+    "webdav4>=0.10,<1.0",
+]
+# Sprint 1: dev tooling
+dev = [
+    "pytest>=8.0,<9.0",
+    "pytest-asyncio>=0.23,<2.0",
+    "pytest-cov>=4.1,<7.0",
+    "hypothesis>=6.99,<7.0",
+    "ruff>=0.4,<1.0",
+    "mypy>=1.10,<2.0",
+]
+# All extras (for `pip install -e ".[all]"`)
+all = [
+    "skill-factory-v3[llm,compute,nas,dev]",
+]
+
+[project.scripts]
+sf3 = "sf3.cli.main:app"
+skill_factory_v3 = "sf3.cli.main:app"
+
+[project.urls]
+Homepage = "https://github.com/skill-factory/skill_factory_v3"
+Documentation = "https://github.com/skill-factory/skill_factory_v3/tree/main/docs"
+Issues = "https://github.com/skill-factory/skill_factory_v3/issues"
+
+# ---------------------------------------------------------------------------
+# Hatchling build configuration
+# ---------------------------------------------------------------------------
+[tool.hatch.build.targets.wheel]
+packages = ["sf3"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "sf3/",
+    "tests/",
+    "docs/",
+    "scripts/",
+    "README.md",
+    "pyproject.toml",
+]
+
+# ---------------------------------------------------------------------------
+# Pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    "--showlocals",
+]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+asyncio_mode = "auto"
+markers = [
+    "slow: tests that take > 1s",
+    "integration: cross-subsystem integration tests",
+    "e2e: full pipeline end-to-end tests",
+    "nas: requires NAS backend",
+    "llm: requires LLM API key",
+]
+
+# ---------------------------------------------------------------------------
+# Ruff (lint + format)
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "C4",  # flake8-comprehensions
+    "PT",  # flake8-pytest-style
+]
+ignore = [
+    "E501",  # line-too-long (handled by formatter)
+    "B008",  # function call in default arg (typer pattern)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]  # assert False ok in tests
+
+# ---------------------------------------------------------------------------
+# Mypy (type checking)
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.11"
+strict = false  # gradually tighten over sprints
+warn_redundant_casts = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]

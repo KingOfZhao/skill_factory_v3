@@ -1,0 +1,63 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+*.egg
+.eggs/
+
+# Build / packaging
+build/
+dist/
+wheels/
+*.whl
+.tox/
+.nox/
+
+# Virtual environments (uv default + classic)
+.venv/
+venv/
+env/
+ENV/
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+
+# Project-local data (kept off git)
+~/.skill_factory/                # user config / metrics / offline buffer
+metrics.json
+metrics.log
+*.metrics.json
+
+# NAS offline buffer (referenced by §7.1.1 NASRouter)
+offline_buffer/
+
+# Generated artifacts
+verification_*.md                # phase-0 paper verification reports
+harvest_report_*.md              # weekly harvest reports
+shard-*.json
+shard-*.a.json
+shard-*.b.json
+storage/index.json
+
+# Secrets
+.env
+.env.local
+*.key
+*.pem
