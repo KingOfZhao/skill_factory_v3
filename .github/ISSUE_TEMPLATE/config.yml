@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Plan / roadmap question
+    url: https://github.com/KingOfZhao/skill_factory_v3/blob/main/README.md#sprint-roadmap-16-weeks-of-plan
+    about: Anything that's already covered by the public roadmap / README — please read first.
+  - name: Demo walkthrough
+    url: https://github.com/KingOfZhao/skill_factory_v3/blob/main/analysis_runs/optimization_report.md
+    about: How the factory ingests + optimizes + splits a real-world workflow.

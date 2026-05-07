@@ -1,0 +1,84 @@
+name: llm-smoke (manual)
+
+# Opt-in real-LLM smoke. Never runs on push/PR. Trigger via:
+#   gh workflow run llm-smoke.yml --ref main -F provider=deepseek
+# OR via GitHub UI -> Actions -> "llm-smoke (manual)" -> Run workflow.
+#
+# Rationale: the rest of the test suite uses MockProvider for speed +
+# offline guarantees. This lane probes a real provider against a small
+# DeepSeek/Ollama budget to catch prompt/format regressions that the
+# mock cannot detect.
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: 'LLM provider to probe (deepseek | ollama | openai | anthropic)'
+        required: true
+        default: 'deepseek'
+        type: choice
+        options:
+          - deepseek
+          - ollama
+          - openai
+          - anthropic
+
+jobs:
+  smoke:
+    name: ${{ inputs.provider }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.4.x"
+          enable-cache: true
+          cache-dependency-glob: "pyproject.toml"
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install (dev + llm extras)
+        run: |
+          uv venv --python 3.12
+          uv pip install -e ".[dev,llm]"
+
+      - name: Probe via `sf3 doctor --llm`
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          OPENAI_API_KEY:   ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OLLAMA_URL:       ${{ secrets.OLLAMA_URL }}
+        run: |
+          source .venv/bin/activate
+          # Skip cleanly if no key is configured for the requested provider:
+          case "${{ inputs.provider }}" in
+            deepseek)  [ -n "$DEEPSEEK_API_KEY"  ] || { echo "::warning::no DEEPSEEK_API_KEY secret; skipping"  ; exit 0; } ;;
+            openai)    [ -n "$OPENAI_API_KEY"    ] || { echo "::warning::no OPENAI_API_KEY secret; skipping"    ; exit 0; } ;;
+            anthropic) [ -n "$ANTHROPIC_API_KEY" ] || { echo "::warning::no ANTHROPIC_API_KEY secret; skipping" ; exit 0; } ;;
+            ollama)    [ -n "$OLLAMA_URL"        ] || { echo "::warning::no OLLAMA_URL secret; skipping"        ; exit 0; } ;;
+          esac
+          sf3 doctor --llm
+
+      - name: Skill generation round-trip
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          OPENAI_API_KEY:   ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OLLAMA_URL:       ${{ secrets.OLLAMA_URL }}
+        run: |
+          source .venv/bin/activate
+          case "${{ inputs.provider }}" in
+            deepseek)  [ -n "$DEEPSEEK_API_KEY"  ] || exit 0 ;;
+            openai)    [ -n "$OPENAI_API_KEY"    ] || exit 0 ;;
+            anthropic) [ -n "$ANTHROPIC_API_KEY" ] || exit 0 ;;
+            ollama)    [ -n "$OLLAMA_URL"        ] || exit 0 ;;
+          esac
+          sf3 skill new --topic "ci smoke ${{ inputs.provider }}" --output /tmp/smoke.json --json
+          sf3 skill verify --file /tmp/smoke.json SK-IGNORED
+          sf3 skill opt    --file /tmp/smoke.json --deep --dry-run SK-IGNORED

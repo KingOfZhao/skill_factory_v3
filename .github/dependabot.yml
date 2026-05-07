@@ -1,0 +1,72 @@
+version: 2
+
+# Dependabot watches our two ecosystems and opens a PR when an upgrade is
+# available. Schedule is weekly (Monday early UTC) so the PR queue stays
+# small and reviewable in one batch.
+#
+# Branch filter: PRs target `main`; on private+free GitHub plans we cannot
+# enforce branch protection, so each PR will require a manual `pytest -q`
+# pass before merging.
+
+updates:
+  # ─── Python (pyproject.toml) ──────────────────────────────────────────
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "deps"
+      - "python"
+    reviewers:
+      - "KingOfZhao"
+    commit-message:
+      prefix: "deps(py)"
+      include: "scope"
+    groups:
+      llm-stack:
+        patterns:
+          - "httpx"
+          - "tenacity"
+          - "openai"
+          - "anthropic"
+      compute-stack:
+        patterns:
+          - "torch"
+          - "sentence-transformers"
+          - "faiss-cpu"
+          - "networkx"
+          - "sqlmodel"
+      dev-tooling:
+        patterns:
+          - "pytest*"
+          - "ruff"
+          - "mypy"
+          - "hypothesis"
+    # Ignore major bumps for `pydantic` — they are breaking and require a
+    # schema migration plan; reviewer must do them manually.
+    ignore:
+      - dependency-name: "pydantic"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "torch"
+        update-types: ["version-update:semver-major"]
+
+  # ─── GitHub Actions (.github/workflows/*.yml) ─────────────────────────
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    labels:
+      - "deps"
+      - "ci"
+    reviewers:
+      - "KingOfZhao"
+    commit-message:
+      prefix: "deps(ci)"
+      include: "scope"

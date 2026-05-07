@@ -1,0 +1,48 @@
+# CODEOWNERS for skill_factory_v3
+#
+# GitHub auto-requests review from the listed owners when a PR touches a
+# matching path. On a private+free plan we cannot *require* their approval
+# (that needs branch protection / Pro), but the PR will still ping them.
+#
+# Format: <pattern> <owner1> <owner2> ...
+# More specific rules below override more general ones above.
+
+# ── Catch-all ────────────────────────────────────────────────────────────
+*                              @KingOfZhao
+
+# ── Schema is the contract everything else depends on ───────────────────
+/sf3/schema/                   @KingOfZhao
+/sf3/schema/skill_node.py      @KingOfZhao
+
+# ── Storage / persistence ───────────────────────────────────────────────
+/sf3/storage/                  @KingOfZhao
+/sf3/storage/router.py         @KingOfZhao
+/sf3/storage/shard_manager.py  @KingOfZhao
+
+# ── LLM providers (touch any when adding a new vendor) ──────────────────
+/sf3/llm/                      @KingOfZhao
+
+# ── Paper implementations (each new paper is a small surface) ───────────
+/sf3/papers/                   @KingOfZhao
+
+# ── ARE engine (CAF / RVF / collision / attention / lifelong) ───────────
+/sf3/caf/                      @KingOfZhao
+/sf3/rvf/                      @KingOfZhao
+/sf3/collision/                @KingOfZhao
+/sf3/attention/                @KingOfZhao
+/sf3/lifelong/                 @KingOfZhao
+
+# ── Factory + orchestrator ──────────────────────────────────────────────
+/sf3/factory/                  @KingOfZhao
+/sf3/orchestrator/             @KingOfZhao
+
+# ── CLI surface (user-facing — extra care on UX) ────────────────────────
+/sf3/cli/                      @KingOfZhao
+
+# ── CI / tooling / packaging ────────────────────────────────────────────
+/.github/workflows/            @KingOfZhao
+/pyproject.toml                @KingOfZhao
+/scripts/                      @KingOfZhao
+
+# ── Tests are owned by feature owners — same person here ────────────────
+/tests/                        @KingOfZhao
