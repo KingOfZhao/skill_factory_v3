@@ -49,6 +49,7 @@ class PatchProposal:
     after: Any = None
     note: str = ""
     delta_score: float = 0.0  # filled in by optimizer
+    duration_ms: float = 0.0  # wall-clock for the proposing call (Sprint 10.1)
 
 
 @dataclass
@@ -76,6 +77,7 @@ class OptimizationReport:
                     "after": p.after,
                     "note": p.note,
                     "delta_score": p.delta_score,
+                    "duration_ms": p.duration_ms,
                 }
                 for p in self.proposals_applied
             ],
@@ -237,13 +239,18 @@ def rule_audit_evidence_backfill_hash(node: SkillNode) -> list[PatchProposal]:
 def rule_llm_rewrite_content(node: SkillNode) -> list[PatchProposal]:
     """R9 — ask the active LLM provider to rewrite ``node.content``.
 
-    No-op when ``SF3_LLM_REWRITE`` is unset or the provider call fails. The
-    optimizer's hill-climb safety net rolls the patch back if the rewrite
-    regresses the causal score.
+    No-op when ``SF3_LLM_REWRITE`` is unset, the node carries
+    ``lock:content`` in its tags, or the provider call fails. The
+    optimizer's hill-climb safety net rolls the patch back if the
+    rewrite regresses the causal score.
     """
+    import time as _time
+
     from sf3.factory.llm_rewriter import propose_content_rewrite
 
+    t0 = _time.perf_counter()
     rewritten = propose_content_rewrite(node)
+    elapsed_ms = (_time.perf_counter() - t0) * 1000.0
     if rewritten is None:
         return []
     return [
@@ -253,6 +260,7 @@ def rule_llm_rewrite_content(node: SkillNode) -> list[PatchProposal]:
             before=node.content,
             after=rewritten,
             note="DeepSeek-V4 rewrite (sanitised; outer hill-climb gates regression)",
+            duration_ms=round(elapsed_ms, 3),
         )
     ]
 
@@ -260,11 +268,18 @@ def rule_llm_rewrite_content(node: SkillNode) -> list[PatchProposal]:
 def rule_llm_rewrite_pre_post(node: SkillNode) -> list[PatchProposal]:
     """R9 — ask the active LLM provider to tighten ``symbolic_logic.pre/.post``.
 
-    Same env / fallback semantics as :func:`rule_llm_rewrite_content`.
+    Same env / lock / fallback semantics as
+    :func:`rule_llm_rewrite_content`. Either ``lock:pre`` or
+    ``lock:post`` short-circuits the entire round (the two halves
+    share one LLM call).
     """
+    import time as _time
+
     from sf3.factory.llm_rewriter import propose_pre_post_rewrite
 
+    t0 = _time.perf_counter()
     result = propose_pre_post_rewrite(node)
+    elapsed_ms = (_time.perf_counter() - t0) * 1000.0
     if result is None:
         return []
     new_pre, new_post = result
@@ -278,6 +293,7 @@ def rule_llm_rewrite_pre_post(node: SkillNode) -> list[PatchProposal]:
             },
             after={"pre": new_pre, "post": new_post},
             note="DeepSeek-V4 tighten (sanitised; outer hill-climb gates regression)",
+            duration_ms=round(elapsed_ms, 3),
         )
     ]
 

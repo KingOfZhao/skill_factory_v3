@@ -223,6 +223,47 @@ def _sanitise_prepost(
 
 
 # ---------------------------------------------------------------------------
+# Lock convention (Sprint 10.1)
+# ---------------------------------------------------------------------------
+#
+# A SkillNode whose ``tags`` carries any of the strings below opts the
+# corresponding field out of every R9 rewrite. The lock is checked first,
+# BEFORE any provider work, so a locked node never causes a network call.
+#
+#   ``lock:content``   → propose_content_rewrite returns None outright.
+#   ``lock:pre``       → propose_pre_post_rewrite returns None outright.
+#   ``lock:post``      → propose_pre_post_rewrite returns None outright.
+#
+# The pre/post rewrite is a single LLM round that produces both halves at
+# once, so EITHER half being locked short-circuits the whole call. Locking
+# only one of the two is therefore equivalent to locking both — by design.
+# Sprint 10 SK-SF3-META carries ``lock:content`` by default to retire the
+# Sprint 9 R9-translated-meta-content incident at the source.
+LOCK_CONTENT = "lock:content"
+LOCK_PRE = "lock:pre"
+LOCK_POST = "lock:post"
+
+
+def is_locked(node: SkillNode, kind: str) -> bool:
+    """Return True iff ``node.tags`` contains the matching ``lock:<kind>`` tag.
+
+    ``kind`` must be one of ``content`` / ``pre`` / ``post`` — anything
+    else raises ``ValueError`` so a typo in caller code surfaces fast.
+    """
+    if kind == "content":
+        target = LOCK_CONTENT
+    elif kind == "pre":
+        target = LOCK_PRE
+    elif kind == "post":
+        target = LOCK_POST
+    else:
+        raise ValueError(
+            f"is_locked kind must be 'content' / 'pre' / 'post', got {kind!r}"
+        )
+    return target in node.tags
+
+
+# ---------------------------------------------------------------------------
 # Public API used by R9 rules
 # ---------------------------------------------------------------------------
 
@@ -236,8 +277,11 @@ def propose_content_rewrite(
     """Ask the active LLM provider to rewrite ``node.content``.
 
     Returns the rewritten content body or ``None`` if R9 is disabled, the
-    provider is unreachable, or the LLM output failed sanitisation.
+    node is locked (``lock:content`` tag), the provider is unreachable, or
+    the LLM output failed sanitisation.
     """
+    if is_locked(node, "content"):
+        return None
     if not is_enabled(enable=enable):
         return None
     try:
@@ -263,8 +307,12 @@ def propose_pre_post_rewrite(
     """Ask the active LLM provider to rewrite ``symbolic_logic.pre / .post``.
 
     Returns a ``(pre, post)`` tuple or ``None`` when R9 is disabled, the
-    provider is unreachable, or the LLM output failed sanitisation.
+    node is locked (either ``lock:pre`` or ``lock:post`` short-circuits
+    the whole call — they share one LLM round), the provider is
+    unreachable, or the LLM output failed sanitisation.
     """
+    if is_locked(node, "pre") or is_locked(node, "post"):
+        return None
     if not is_enabled(enable=enable):
         return None
     try:

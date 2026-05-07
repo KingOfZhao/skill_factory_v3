@@ -396,3 +396,128 @@ def test_render_summary_md_contains_duration_and_caveat() -> None:
     assert "Aggregates" in md
     for r in summary["reports"]:
         assert r["skill_id"] in md
+
+
+# ---------------------------------------------------------------------------
+# Sprint 10.1 — R9 timing section (per-rule total / avg / max)
+# ---------------------------------------------------------------------------
+
+
+def _summary_with(reports: list[dict]) -> dict:
+    """Build the minimal summary shape `render_summary_md` consumes."""
+    return {
+        "batch_id": "test-batch",
+        "started_at": "2026-05-08T00:00:00",
+        "finished_at": "2026-05-08T00:00:01",
+        "total_duration_ms": 1000.0,
+        "node_count": len(reports),
+        "shallow": False,
+        "deep_llm": True,
+        "run_are": False,
+        "limit": None,
+        "ordering": "signal_desc",
+        "are_corpus_size": len(reports),
+        "reports": reports,
+        "errors": [],
+        "aggregates": {
+            "delta_score_total": 0.0,
+            "rollback_total": 0,
+            "r9_applied_total": sum(
+                len([p for p in r.get("optimize_patches", []) if p["rule"].startswith("R9_")])
+                for r in reports
+            ),
+            "are_edges_written_total": 0,
+        },
+    }
+
+
+def test_render_summary_md_includes_r9_timing_when_patches_present() -> None:
+    """A summary with R9 patches must surface the per-rule timing table."""
+    from sf3.factory.reflect_summary import render_summary_md
+
+    reports = [
+        {
+            "skill_id": "SK-A",
+            "before_validation_score": 0.80,
+            "after_validation_score": 0.81,
+            "delta_score": 0.01,
+            "rollback_triggered": False,
+            "are_edges_written": 0,
+            "r9_applied": 1,
+            "reflect_duration_ms": 12_345.0,
+            "optimize_patches": [
+                {
+                    "rule": "R9_llm_rewrite_content",
+                    "field": "content",
+                    "delta_score": 0.0,
+                    "duration_ms": 1234.5,
+                },
+                {
+                    "rule": "R9_llm_rewrite_pre_post",
+                    "field": "symbolic_logic",
+                    "delta_score": 0.01,
+                    "duration_ms": 800.0,
+                },
+            ],
+        },
+        {
+            "skill_id": "SK-B",
+            "before_validation_score": 0.85,
+            "after_validation_score": 0.85,
+            "delta_score": 0.0,
+            "rollback_triggered": False,
+            "are_edges_written": 0,
+            "r9_applied": 1,
+            "reflect_duration_ms": 7_000.0,
+            "optimize_patches": [
+                {
+                    "rule": "R9_llm_rewrite_content",
+                    "field": "content",
+                    "delta_score": 0.0,
+                    "duration_ms": 1500.0,
+                },
+            ],
+        },
+    ]
+
+    md = render_summary_md(_summary_with(reports))
+
+    assert "## R9 timing" in md, md
+    # Header is right.
+    assert "| rule | calls | total (ms) | avg (ms) | max (ms) |" in md
+    # Two rules → two body rows.
+    assert "`R9_llm_rewrite_content`" in md
+    assert "`R9_llm_rewrite_pre_post`" in md
+    # content rule has 2 calls (1234.5 + 1500 = 2734.5; avg = 1367.2; max = 1500.0)
+    assert "| `R9_llm_rewrite_content` | 2 | 2734.5 | 1367.2 | 1500.0 |" in md
+    # pre_post rule has 1 call (800.0 / 800.0 / 800.0)
+    assert "| `R9_llm_rewrite_pre_post` | 1 | 800.0 | 800.0 | 800.0 |" in md
+
+
+def test_render_summary_md_omits_r9_timing_when_no_r9_patches() -> None:
+    """A summary with only R1-R8 patches must NOT add the R9 timing section."""
+    from sf3.factory.reflect_summary import render_summary_md
+
+    reports = [
+        {
+            "skill_id": "SK-X",
+            "before_validation_score": 0.80,
+            "after_validation_score": 0.81,
+            "delta_score": 0.01,
+            "rollback_triggered": False,
+            "are_edges_written": 0,
+            "r9_applied": 0,
+            "reflect_duration_ms": 10.0,
+            "optimize_patches": [
+                {
+                    "rule": "R4_dedupe_keywords",
+                    "field": "trigger_keywords",
+                    "delta_score": 0.0,
+                    "duration_ms": 0.0,
+                },
+            ],
+        },
+    ]
+
+    md = render_summary_md(_summary_with(reports))
+    assert "## R9 timing" not in md, md

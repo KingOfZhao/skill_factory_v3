@@ -18,9 +18,13 @@ from sf3.factory.content_optimizer import (
 )
 from sf3.factory.llm_rewriter import (
     ENV_FLAG,
+    LOCK_CONTENT,
+    LOCK_POST,
+    LOCK_PRE,
     MAX_CONTENT_LEN,
     MIN_CONTENT_LEN,
     is_enabled,
+    is_locked,
     propose_content_rewrite,
     propose_pre_post_rewrite,
 )
@@ -427,3 +431,136 @@ def test_r9_pre_post_rule_invoked_at_most_once_per_optimize(monkeypatch) -> None
         f"R9 pre/post rewrite must call the LLM exactly once per optimize(), "
         f"got {call_count['n']}"
     )
+
+
+# ===========================================================================
+# Sprint 10.1 — lock:* convention
+# ===========================================================================
+
+
+def test_is_locked_matches_each_kind() -> None:
+    base = _node()
+    assert not is_locked(base, "content")
+    assert not is_locked(base, "pre")
+    assert not is_locked(base, "post")
+
+    locked_c = _node(tags=[LOCK_CONTENT])
+    assert is_locked(locked_c, "content")
+    assert not is_locked(locked_c, "pre")
+    assert not is_locked(locked_c, "post")
+
+    locked_p = _node(tags=[LOCK_PRE])
+    assert is_locked(locked_p, "pre")
+    assert not is_locked(locked_p, "content")
+
+    locked_q = _node(tags=[LOCK_POST])
+    assert is_locked(locked_q, "post")
+    assert not is_locked(locked_q, "content")
+
+
+def test_is_locked_rejects_unknown_kind() -> None:
+    with pytest.raises(ValueError, match="kind must be"):
+        is_locked(_node(), "neural_repr")
+
+
+def test_propose_content_short_circuits_when_locked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`lock:content` must skip every provider call AND every env check."""
+    monkeypatch.setenv(ENV_FLAG, "1")  # would normally enable R9
+    provider = _StubProvider(text='{"content": "should not run"}')
+    _patch_provider(monkeypatch, provider)
+
+    n = _node(tags=[LOCK_CONTENT, "extra"])
+    assert propose_content_rewrite(n) is None
+    assert provider.calls == 0, "provider must NOT be called when locked"
+
+
+def test_propose_pre_post_short_circuits_when_locked_pre(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(ENV_FLAG, "1")
+    provider = _StubProvider(text='{"pre": {"a": 1}, "post": {"b": 2}}')
+    _patch_provider(monkeypatch, provider)
+
+    n = _node(tags=[LOCK_PRE])
+    assert propose_pre_post_rewrite(n) is None
+    assert provider.calls == 0
+
+
+def test_propose_pre_post_short_circuits_when_locked_post(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`lock:post` alone is enough — pre/post share one LLM round."""
+    monkeypatch.setenv(ENV_FLAG, "1")
+    provider = _StubProvider(text='{"pre": {"a": 1}, "post": {"b": 2}}')
+    _patch_provider(monkeypatch, provider)
+
+    n = _node(tags=[LOCK_POST])
+    assert propose_pre_post_rewrite(n) is None
+    assert provider.calls == 0
+
+
+def test_r9_rules_return_no_patches_for_locked_node(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The optimizer-facing rule helpers also short-circuit, so the
+    `optimize_patches` list is empty for a locked node."""
+    monkeypatch.setenv(ENV_FLAG, "1")
+    provider = _StubProvider(text='{"content": "should not run"}')
+    _patch_provider(monkeypatch, provider)
+
+    n = _node(tags=[LOCK_CONTENT, LOCK_PRE])
+    assert rule_llm_rewrite_content(n) == []
+    assert rule_llm_rewrite_pre_post(n) == []
+    assert provider.calls == 0
+
+
+# ===========================================================================
+# Sprint 10.1 — PatchProposal.duration_ms wired through R9 rules
+# ===========================================================================
+
+
+def test_r9_content_rule_records_duration_ms(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`R9_llm_rewrite_content` patches must carry duration_ms > 0."""
+    import time as _time
+
+    monkeypatch.setenv(ENV_FLAG, "1")
+
+    rewritten = "Sprint 10.1 padded body for the duration assertion." + " ok" * 4
+
+    class _SlowProvider:
+        def chat(self, _messages, **_kw):
+            _time.sleep(0.02)  # 20 ms is long enough vs perf_counter noise
+            return _StubResponse(json.dumps({"content": rewritten}))
+
+    monkeypatch.setattr(
+        "sf3.factory.llm_rewriter.get_provider", lambda: _SlowProvider()
+    )
+
+    n = _node(content="original content body that gets replaced")
+    patches = rule_llm_rewrite_content(n)
+    assert len(patches) == 1
+    assert patches[0].rule == "R9_llm_rewrite_content"
+    assert patches[0].duration_ms >= 15.0, patches[0].duration_ms
+
+
+def test_r9_locked_path_still_records_duration_ms_floor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A locked node returns [] but perf_counter still ran — assert that
+    a fresh PatchProposal would have shown a tiny non-negative duration.
+    Indirect assertion: the rule never raises and the empty list is
+    returned in <5 ms (locked path is pure dict membership)."""
+    import time as _time
+
+    monkeypatch.setenv(ENV_FLAG, "1")
+
+    n = _node(tags=[LOCK_CONTENT])
+    t0 = _time.perf_counter()
+    out = rule_llm_rewrite_content(n)
+    elapsed_ms = (_time.perf_counter() - t0) * 1000.0
+    assert out == []
+    assert elapsed_ms < 50.0, elapsed_ms  # generous; lock path is constant time

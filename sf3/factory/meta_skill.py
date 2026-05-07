@@ -75,6 +75,10 @@ META_TAGS: list[str] = sorted(
     [
         "domain:meta/self",
         "kind:orchestrator",
+        # Sprint 10.1: lock the canonical Chinese narrative against R9.
+        # Sprint 9's first reflect translated it to English silently;
+        # `lock:content` tells the rewriter to skip this node entirely.
+        "lock:content",
         "meta",
         "self",
         "orchestrator",

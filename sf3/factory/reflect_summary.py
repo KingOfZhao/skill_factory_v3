@@ -85,6 +85,33 @@ def render_summary_md(summary: dict[str, Any]) -> str:
     lines.append(f"- ARE edges written:**{agg['are_edges_written_total']}**")
     lines.append("")
 
+    # R9 timing — only render when at least one R9 patch landed in the
+    # batch. Each PatchProposal carries a `duration_ms` (Sprint 10.1) so
+    # we can split content-rewrite from pre/post-rewrite latency without
+    # grepping the DeepSeek log.
+    r9_buckets: dict[str, list[float]] = {}
+    for r in summary["reports"]:
+        for p in r.get("optimize_patches", []):
+            rule = p.get("rule", "")
+            if not rule.startswith("R9_"):
+                continue
+            r9_buckets.setdefault(rule, []).append(float(p.get("duration_ms", 0.0)))
+    if r9_buckets:
+        lines.append("## R9 timing")
+        lines.append("")
+        lines.append("| rule | calls | total (ms) | avg (ms) | max (ms) |")
+        lines.append("|---|---:|---:|---:|---:|")
+        for rule in sorted(r9_buckets):
+            samples = r9_buckets[rule]
+            calls = len(samples)
+            total = sum(samples)
+            avg = total / calls if calls else 0.0
+            mx = max(samples) if samples else 0.0
+            lines.append(
+                f"| `{rule}` | {calls} | {total:.1f} | {avg:.1f} | {mx:.1f} |"
+            )
+        lines.append("")
+
     # Errors.
     lines.append("## Errors")
     lines.append("")
