@@ -9,7 +9,6 @@ from sf3.llm.deepseek import DeepSeekProvider
 from sf3.llm.mock import MockProvider, mock_extract_skill_spec, mock_validate_causality
 from sf3.llm.ollama import OllamaProvider
 
-
 # ---------------------------------------------------------------------------
 # Mock provider invariants
 # ---------------------------------------------------------------------------

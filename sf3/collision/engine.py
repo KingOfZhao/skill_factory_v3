@@ -9,7 +9,7 @@ Plan §6.5.4 (Sprint 6 acceptance, integrated remediation):
 from __future__ import annotations
 
 import asyncio
-from typing import Iterable
+from collections.abc import Iterable
 
 from sf3.collision.subgraph_collide import SubgraphCollider
 from sf3.schema import CollisionRecord, SkillNode

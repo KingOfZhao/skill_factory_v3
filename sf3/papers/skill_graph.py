@@ -52,10 +52,10 @@ class SkillGraphBuilder:
                 in_adj[t].append(s)
         out_deg = {n: max(1, len(adj[n])) for n in nodes}
         n = len(nodes)
-        pr = {nd: 1.0 / n for nd in nodes}
+        pr = dict.fromkeys(nodes, 1.0 / n)
         teleport = (1 - self.damping) / n
         for _ in range(self.n_iter):
-            new_pr = {nd: teleport for nd in nodes}
+            new_pr = dict.fromkeys(nodes, teleport)
             for nd in nodes:
                 for source in in_adj.get(nd, ()):
                     new_pr[nd] += self.damping * pr[source] / out_deg[source]

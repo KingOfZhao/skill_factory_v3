@@ -18,7 +18,6 @@ from sf3.storage.nas_fnos import FnosBackend
 from sf3.storage.nas_smb import SMBBackend
 from tests.fixtures.mini_skill_nodes import minimal_p0, with_collisions
 
-
 # ---------------------------------------------------------------------------
 # LocalFS backend
 # ---------------------------------------------------------------------------
@@ -162,7 +161,7 @@ def test_sqlite_index_waste_storage(tmp_path: Path) -> None:
 
 
 def test_shard_manager_routes_consistent(tmp_path: Path) -> None:
-    sm = ShardManager(tmp_path)
+    ShardManager(tmp_path)  # construct to ensure no side-effects on shard_id_for
     sid_a = ShardManager.shard_id_for("SK-X")
     sid_b = ShardManager.shard_id_for("SK-X")
     assert sid_a == sid_b

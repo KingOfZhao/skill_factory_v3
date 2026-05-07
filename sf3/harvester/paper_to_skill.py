@@ -11,7 +11,6 @@ import hashlib
 import json
 import logging
 import re
-import uuid
 from datetime import datetime
 from pathlib import Path
 

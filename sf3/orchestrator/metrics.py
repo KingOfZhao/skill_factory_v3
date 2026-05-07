@@ -23,8 +23,9 @@ verdict (true iff every metric passes — plan §13).
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, Literal
+from typing import Literal
 
 from sf3.schema import SkillNode
 

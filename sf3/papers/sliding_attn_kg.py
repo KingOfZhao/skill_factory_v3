@@ -24,7 +24,7 @@ class SlidingAttnKG:
         """Return the dot-most-similar embedding in the sliding window."""
         if not self._buf:
             return None
-        best = max(self._buf, key=lambda e: sum(a * b for a, b in zip(e, query)))
+        best = max(self._buf, key=lambda e: sum(a * b for a, b in zip(e, query, strict=False)))
         return list(best)
 
 

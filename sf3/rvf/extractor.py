@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from sf3.rvf.contrastive import scan_contrastive
 from sf3.rvf.metaphor import scan_metaphor

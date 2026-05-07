@@ -10,9 +10,9 @@ import os
 import re
 import time
 import xml.etree.ElementTree as ET
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Iterable
 
 from sf3.harvester.ai_venues import AI_KEYWORDS_RE, DEFAULT_CATEGORIES
 

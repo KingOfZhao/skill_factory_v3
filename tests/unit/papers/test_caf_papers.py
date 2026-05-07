@@ -5,14 +5,20 @@ from __future__ import annotations
 import pytest
 
 from sf3.papers import PAPER_REGISTRY  # noqa: F401
-from sf3.papers.dca import DeepCrossAttention, smoke_test as dca_smoke
+from sf3.papers.dca import DeepCrossAttention
+from sf3.papers.dca import smoke_test as dca_smoke
 from sf3.papers.deepseek_mhc import MHCConstraint
 from sf3.papers.deepseek_mhc import smoke_test as mhc_smoke
-from sf3.papers.mosa import MoSARouter, smoke_test as mosa_smoke
-from sf3.papers.mudd_former import MUDDFormer, smoke_test as mudd_smoke
-from sf3.papers.seer_attention import SeerGate, smoke_test as seer_smoke
-from sf3.papers.sparge_attn import SparseRouter, smoke_test as sparge_smoke
-from sf3.papers.spc_net import SPCNet, smoke_test as spc_smoke
+from sf3.papers.mosa import MoSARouter
+from sf3.papers.mosa import smoke_test as mosa_smoke
+from sf3.papers.mudd_former import MUDDFormer
+from sf3.papers.mudd_former import smoke_test as mudd_smoke
+from sf3.papers.seer_attention import SeerGate
+from sf3.papers.seer_attention import smoke_test as seer_smoke
+from sf3.papers.sparge_attn import SparseRouter
+from sf3.papers.sparge_attn import smoke_test as sparge_smoke
+from sf3.papers.spc_net import SPCNet
+from sf3.papers.spc_net import smoke_test as spc_smoke
 
 
 @pytest.mark.parametrize(
@@ -22,8 +28,15 @@ from sf3.papers.spc_net import SPCNet, smoke_test as spc_smoke
 )
 def test_caf_paper_registered(arxiv_id: str) -> None:
     # Touching modules above triggered the registration side effects.
-    from sf3.papers import dca, deepseek_mhc, mosa, mudd_former  # noqa: F401
-    from sf3.papers import seer_attention, sparge_attn, spc_net  # noqa: F401
+    from sf3.papers import (  # noqa: F401  # noqa: F401
+        dca,
+        deepseek_mhc,
+        mosa,
+        mudd_former,
+        seer_attention,
+        sparge_attn,
+        spc_net,
+    )
 
     assert arxiv_id in PAPER_REGISTRY
 

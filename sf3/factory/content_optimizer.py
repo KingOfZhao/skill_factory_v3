@@ -24,9 +24,10 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable
+from typing import Any
 
 from sf3.papers.neuro_symbolic import validate_causality
 from sf3.schema import AuditEvidence, SkillNode, SymbolicLogic

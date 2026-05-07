@@ -29,13 +29,29 @@ import typer
 from sf3 import __version__
 from sf3.cli import (
     bench as bench_cli,
+)
+from sf3.cli import (
     caf as caf_cli,
+)
+from sf3.cli import (
     collide as collide_cli,
+)
+from sf3.cli import (
     doctor as doctor_cli,
+)
+from sf3.cli import (
     nas as nas_cli,
+)
+from sf3.cli import (
     paper as paper_cli,
+)
+from sf3.cli import (
     rvf as rvf_cli,
+)
+from sf3.cli import (
     skill as skill_cli,
+)
+from sf3.cli import (
     status as status_cli,
 )
 from sf3.cli.ui import banner, info, ok

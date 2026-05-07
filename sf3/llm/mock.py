@@ -15,7 +15,7 @@ import hashlib
 import json
 import struct
 import time
-from typing import Iterable
+from collections.abc import Iterable
 
 from sf3.llm.base import LLMResponse, Message
 

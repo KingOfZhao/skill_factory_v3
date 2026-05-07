@@ -16,7 +16,7 @@ import sys
 import typer
 
 from sf3 import __version__
-from sf3.cli.ui import banner, info, ok, warn
+from sf3.cli.ui import banner, ok, warn
 
 app = typer.Typer(name="doctor", help="Self-check (Sprint 8).", no_args_is_help=False, invoke_without_command=True)
 

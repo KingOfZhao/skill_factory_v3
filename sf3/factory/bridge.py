@@ -8,8 +8,8 @@ legacy nodes.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable
 
 LEGACY_META_DIR = Path("~/Desktop/skill_factory/.claude/skills/元").expanduser()
 

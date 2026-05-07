@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from pathlib import Path
 
@@ -60,7 +59,7 @@ def test_build_default_dag_chain_order() -> None:
     async def _stub() -> dict:
         return {}
 
-    steps = {name: _stub for name in ("harvest", "gen", "metrics")}
+    steps = dict.fromkeys(("harvest", "gen", "metrics"), _stub)
     nodes = build_default_dag(steps)
     sorted_nodes = topological_sort(nodes)
     assert [n.name for n in sorted_nodes] == ["harvest", "gen", "metrics"]

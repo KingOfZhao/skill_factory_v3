@@ -45,7 +45,6 @@ from tests.fixtures.mini_skill_nodes import (
     with_collisions,
 )
 
-
 # ---------------------------------------------------------------------------
 # Group 1 — happy paths over every fixture (5 cases)
 # ---------------------------------------------------------------------------

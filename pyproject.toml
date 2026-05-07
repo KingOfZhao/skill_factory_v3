@@ -70,9 +70,9 @@ sf3 = "sf3.cli.main:app"
 skill_factory_v3 = "sf3.cli.main:app"
 
 [project.urls]
-Homepage = "https://github.com/skill-factory/skill_factory_v3"
-Documentation = "https://github.com/skill-factory/skill_factory_v3/tree/main/docs"
-Issues = "https://github.com/skill-factory/skill_factory_v3/issues"
+Homepage = "https://github.com/KingOfZhao/skill_factory_v3"
+Repository = "https://github.com/KingOfZhao/skill_factory_v3"
+Issues = "https://github.com/KingOfZhao/skill_factory_v3/issues"
 
 # ---------------------------------------------------------------------------
 # Hatchling build configuration
@@ -138,7 +138,12 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["B011"]  # assert False ok in tests
+"tests/*" = [
+    "B011",   # assert False ok in tests
+    "PT006",  # parametrize names — comma-string form is fine
+    "PT011",  # broad pytest.raises ok inside negative-path tests
+    "PT018",  # composite assertions are idiomatic in tests
+]
 
 # ---------------------------------------------------------------------------
 # Mypy (type checking)

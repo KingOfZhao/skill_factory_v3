@@ -29,6 +29,7 @@ from pathlib import Path
 
 import typer
 
+from sf3.cli.ui import console, fail, info, ok, warn
 from sf3.schema import (
     NEURAL_REPR_MAX_DIM,
     NEURAL_REPR_MIN_DIM,
@@ -38,7 +39,6 @@ from sf3.schema import (
     WasteCorpusEntry,
     validate_or_waste,
 )
-from sf3.cli.ui import console, fail, info, ok, warn
 
 app = typer.Typer(
     name="skill",

@@ -15,9 +15,9 @@ Public API
 - :class:`ShardManager`   — 1MB shards (Sprint 2 baseline; Sprint 7 dynamic).
 """
 
-from sf3.storage.nas_protocol import HealthReport, NASBackend, NASBackendName
 from sf3.storage.local import LocalFSBackend
 from sf3.storage.nas_fnos import FnosBackend
+from sf3.storage.nas_protocol import HealthReport, NASBackend, NASBackendName
 from sf3.storage.nas_smb import SMBBackend
 from sf3.storage.router import NASRouter
 from sf3.storage.shard_manager import ShardManager

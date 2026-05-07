@@ -20,8 +20,8 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 from sf3.storage.local import LocalFSBackend
 from sf3.storage.nas_protocol import HealthReport

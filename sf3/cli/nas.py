@@ -101,7 +101,7 @@ def nas_test() -> None:
         ok(f"probe ok via tier={tier}")
     except Exception as exc:  # noqa: BLE001
         fail("nas test failed", reason=str(exc), hint="run `sf3 nas status`")
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=1) from exc
     finally:
         try:
             router.primary.delete(rel)

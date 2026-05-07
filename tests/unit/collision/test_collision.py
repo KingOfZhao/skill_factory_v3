@@ -8,17 +8,15 @@ from datetime import datetime, timedelta
 import pytest
 
 from sf3.collision import (
+    SHARD_COUNT,
     Auditor,
     DeanExpirer,
-    SHARD_COUNT,
     SubgraphCollider,
     UnlearnThenLearn,
     run_batch,
 )
-from sf3.papers.asg_si import ASGSIVerifier, smoke_test as asgsi_smoke
-from sf3.papers.dean import DEANExpiry, smoke_test as dean_smoke
-from sf3.papers.ell import ELLLog, smoke_test as ell_smoke
-from sf3.papers.surgical_rewrite import SurgicalRewriter, smoke_test as sr_smoke
+from sf3.papers.ell import ELLLog
+from sf3.papers.surgical_rewrite import SurgicalRewriter
 from sf3.schema import CollisionRecord, SkillNode
 from tests.fixtures.mini_skill_nodes import minimal_p0
 

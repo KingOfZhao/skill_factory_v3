@@ -7,8 +7,8 @@ paper has the expected (arxiv_id, smoke_test, class) triple.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 
 @dataclass

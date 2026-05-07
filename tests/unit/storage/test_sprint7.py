@@ -102,7 +102,6 @@ def test_migrate_legacy_nodes_dry_run(tmp_path: Path, monkeypatch) -> None:
     # Force a clean SF3_LOCAL_ROOT so the test doesn't pollute ~/.skill_factory.
     monkeypatch.setenv("SF3_LOCAL_ROOT", str(tmp_path / "sf3_root"))
 
-    from scripts.migrate_legacy_nodes import main as migrate_main
 
     rc = migrate_main_wrapper(["--legacy-dir", str(legacy), "--dry-run"])
     assert rc == 0

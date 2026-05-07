@@ -8,24 +8,29 @@ import pytest
 from sf3.papers import (  # noqa: F401  (side-effect imports)
     PAPER_REGISTRY,
     list_papers,
-    neuro_symbolic,
     llm_program_synth,
+    neuro_symbolic,
     skill_graph,
     subgraph_collision,
 )
+from sf3.papers.llm_program_synth import LLMProgramSynthesizer
+from sf3.papers.llm_program_synth import smoke_test as lps_smoke
 from sf3.papers.neuro_symbolic import (
     NeuroSymbolicVerifier,
-    smoke_test as ns_smoke,
     validate_causality,
 )
-from sf3.papers.llm_program_synth import LLMProgramSynthesizer, smoke_test as lps_smoke
-from sf3.papers.skill_graph import SkillGraphBuilder, smoke_test as sg_smoke
+from sf3.papers.neuro_symbolic import (
+    smoke_test as ns_smoke,
+)
+from sf3.papers.skill_graph import SkillGraphBuilder
+from sf3.papers.skill_graph import smoke_test as sg_smoke
 from sf3.papers.subgraph_collision import (
     SubgraphCollisionDetector,
     jaccard,
+)
+from sf3.papers.subgraph_collision import (
     smoke_test as sc_smoke,
 )
-
 
 # ---------------------------------------------------------------------------
 # Registry — every phase-0 paper registered itself with the right tags

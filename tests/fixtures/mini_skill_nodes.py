@@ -6,7 +6,7 @@ Sprint-1 tests + later sprints (fixture sharing) reuse these.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sf3.schema import (
@@ -25,7 +25,7 @@ def _embedding(dim: int = NEURAL_REPR_MIN_DIM, *, fill: float = 0.1) -> list[flo
 
 
 def _now() -> datetime:
-    return datetime.now(tz=timezone.utc).replace(tzinfo=None)
+    return datetime.now(tz=UTC).replace(tzinfo=None)
 
 
 def minimal_p0() -> dict[str, Any]:

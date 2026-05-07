@@ -25,13 +25,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Union
 
 from pydantic import ValidationError
 
 from sf3.schema.audit import AuditEvidence
 from sf3.schema.caf_config import CAFConfig
-from sf3.schema.chain_trace import ChainStep, ChainStatus, ChainTrace
+from sf3.schema.chain_trace import ChainStatus, ChainStep, ChainTrace
 from sf3.schema.collision import CollisionAction, CollisionPriority, CollisionRecord
 from sf3.schema.network_edge import EdgeKind, NetworkEdge
 from sf3.schema.paper import PaperEntry, PaperStatus, PaperVenue
@@ -88,7 +87,7 @@ __all__ = [
 ]
 
 # Type alias for the disjunction returned by `validate_or_waste`.
-ValidationOutcome = Union[SkillNode, WasteCorpusEntry]
+ValidationOutcome = SkillNode | WasteCorpusEntry
 
 
 def validate_or_waste(raw: dict) -> ValidationOutcome:

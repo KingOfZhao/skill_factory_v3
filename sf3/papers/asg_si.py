@@ -8,8 +8,8 @@ purpose: produce the AuditEvidence P1 backfill (input_embedding_hash,
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable
 from datetime import datetime
-from typing import Iterable
 
 from sf3.papers._registry import PaperEntry, register_paper
 from sf3.schema import AuditEvidence
