@@ -1,0 +1,11 @@
+{
+  "ran_at": "2026-05-07T06:31:26Z",
+  "model": "deepseek-v4-flash",
+  "balance_cny": 162.56,
+  "skill_id": "SK-DEMO-DSV4FLASH",
+  "validation_score": 0.91,
+  "score_relevance_test": 10.0,
+  "chat_finish_reason": "stop",
+  "chat_prompt_tokens": 44,
+  "chat_reply_tokens": 62
+}

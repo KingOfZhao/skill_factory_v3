@@ -12,12 +12,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.github/CODEOWNERS` — automatic review-routing per `sf3/` sub-package.
 - `.github/workflows/llm-smoke.yml` — opt-in real-LLM smoke
   (`workflow_dispatch` only, skips cleanly when no provider secret is set).
+  Also accepts an optional `model` input that overrides the repo-level
+  `DEEPSEEK_MODEL` variable for one-off experiments.
 - `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}` and
   `.github/pull_request_template.md` for lightweight contribution intake.
+- `analysis_runs/deepseek_v4_demo/` — end-to-end DeepSeek-V4-flash live demo:
+  `demo.py` runs `/v1/models` discovery, real chat round-trip (1.8 s),
+  `score()` on a relevance prompt (V4-aware `max_tokens=256` path), then
+  builds + verifies + optimizes a SkillNode. Captured artefacts:
+  `skill_node.json`, `demo_log.json`.
 - This `CHANGELOG.md`.
 
 ### Changed
-- (none yet)
+- **DeepSeek provider rewired for V4** (`sf3/llm/deepseek.py`):
+  - `DEFAULT_MODEL` is now `deepseek-v4-flash` (the only chat SKUs DeepSeek
+    exposes as of 2026-05 are `deepseek-v4-flash` and `deepseek-v4-pro`).
+  - `DEEPSEEK_MODEL` and `DEEPSEEK_BASE_URL` env-vars are honored so users
+    can swap to `deepseek-v4-pro` or a private deployment without code changes.
+  - `chat()` now reads both `content` and `reasoning_content`. When V4 spends
+    its full budget on reasoning we still expose the trace via a
+    `[reasoning-only]` prefix instead of an empty string.
+  - `embed()` tries the legacy `/v1/embeddings` endpoint first, then falls
+    back silently to the SHA-256 deterministic embedding via `MockProvider`
+    (DeepSeek retired their standalone embeddings endpoint with V4).
+  - `score()` budget bumped from 8 → 256 tokens (V4 needs reasoning room),
+    and parses the last numeric token from any returned `[reasoning-only]`
+    trace as a robust fallback.
 
 ### Removed
 - (none yet)

@@ -22,6 +22,10 @@ on:
           - ollama
           - openai
           - anthropic
+      model:
+        description: 'Optional model override (e.g. deepseek-v4-flash, deepseek-v4-pro). Empty = repo-variable default.'
+        required: false
+        default: ''
 
 jobs:
   smoke:
@@ -51,9 +55,10 @@ jobs:
       - name: Probe via `sf3 doctor --llm`
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          OPENAI_API_KEY:   ${{ secrets.OPENAI_API_KEY }}
+          DEEPSEEK_MODEL:    ${{ inputs.model != '' && inputs.model || vars.DEEPSEEK_MODEL }}
+          OPENAI_API_KEY:    ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OLLAMA_URL:       ${{ secrets.OLLAMA_URL }}
+          OLLAMA_URL:        ${{ secrets.OLLAMA_URL }}
         run: |
           source .venv/bin/activate
           # Skip cleanly if no key is configured for the requested provider:
@@ -68,9 +73,10 @@ jobs:
       - name: Skill generation round-trip
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          OPENAI_API_KEY:   ${{ secrets.OPENAI_API_KEY }}
+          DEEPSEEK_MODEL:    ${{ inputs.model != '' && inputs.model || vars.DEEPSEEK_MODEL }}
+          OPENAI_API_KEY:    ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OLLAMA_URL:       ${{ secrets.OLLAMA_URL }}
+          OLLAMA_URL:        ${{ secrets.OLLAMA_URL }}
         run: |
           source .venv/bin/activate
           case "${{ inputs.provider }}" in

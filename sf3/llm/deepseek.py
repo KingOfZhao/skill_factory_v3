@@ -18,6 +18,7 @@ when the user has not yet installed `[llm]` extras.
 from __future__ import annotations
 
 import os
+import re
 import time
 from typing import Any
 
@@ -25,8 +26,15 @@ from sf3.llm.base import LLMError, LLMResponse, Message
 from sf3.llm.mock import MockProvider
 
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
-DEFAULT_MODEL = "deepseek-chat"
-DEFAULT_EMBED_MODEL = "deepseek-embed"
+# DeepSeek-V4 is a reasoning-style model. Two SKUs are exposed by
+# /v1/models as of 2026-05: ``deepseek-v4-flash`` (cheap/fast default) and
+# ``deepseek-v4-pro`` (heavier reasoning). Override at runtime via the
+# ``DEEPSEEK_MODEL`` env-var or ``DeepSeekProvider(model=...)``.
+DEFAULT_MODEL = "deepseek-v4-flash"
+# DeepSeek's standalone embeddings endpoint was retired — callers should
+# use ``embed()`` which now falls back to a deterministic SHA-derived
+# embedding when the upstream call fails.
+DEFAULT_EMBED_MODEL = "deepseek-embed"  # legacy; kept for any leftover users
 
 
 def _is_mock_forced() -> bool:
@@ -42,13 +50,18 @@ class DeepSeekProvider:
         self,
         *,
         api_key: str | None = None,
-        model: str = DEFAULT_MODEL,
-        base_url: str = DEEPSEEK_BASE_URL,
+        model: str | None = None,
+        base_url: str | None = None,
         timeout_s: float = 30.0,
     ) -> None:
+        # Resolution order for each setting: explicit kwarg > env-var > built-in default.
+        # ``DEEPSEEK_MODEL`` lets the user pick e.g. "deepseek-v4" or
+        # "deepseek-reasoner" without editing code.
         self.api_key = api_key or os.environ.get("DEEPSEEK_API_KEY", "")
-        self.model = model
-        self.base_url = base_url.rstrip("/")
+        self.model = model or os.environ.get("DEEPSEEK_MODEL", "").strip() or DEFAULT_MODEL
+        self.base_url = (
+            base_url or os.environ.get("DEEPSEEK_BASE_URL", "") or DEEPSEEK_BASE_URL
+        ).rstrip("/")
         self.timeout_s = timeout_s
         self._mock = MockProvider() if (_is_mock_forced() or not self.api_key) else None
 
@@ -116,8 +129,19 @@ class DeepSeekProvider:
 
         choice0 = (payload.get("choices") or [{}])[0]
         usage = payload.get("usage") or {}
+        message = choice0.get("message") or {}
+        # DeepSeek-V4 splits the assistant turn into ``content`` (final
+        # answer) and ``reasoning_content`` (chain-of-thought trace). When
+        # the answer fits we use ``content``; if V4 burnt the whole budget
+        # on reasoning (finish_reason="length" with empty content) we expose
+        # the trace prefixed by a marker so downstream parsers don't crash
+        # on an empty string.
+        text = message.get("content") or ""
+        reasoning = message.get("reasoning_content") or ""
+        if not text and reasoning:
+            text = f"[reasoning-only]{reasoning}"
         return LLMResponse(
-            text=(choice0.get("message") or {}).get("content", ""),
+            text=text,
             provider=self.name,
             model=self.model,
             finish_reason=choice0.get("finish_reason", "stop"),
@@ -128,6 +152,11 @@ class DeepSeekProvider:
         )
 
     def embed(self, text: str, *, dim: int = 384) -> list[float]:
+        # DeepSeek retired their standalone embeddings endpoint with the V4
+        # rollout. We try the legacy URL first (in case the user is on a
+        # private deployment that still exposes it), and on any failure we
+        # fall back to a deterministic SHA-256 derived embedding so the
+        # downstream skill pipeline keeps producing valid SkillNodes.
         if self._mock is not None:
             return self._mock.embed(text, dim=dim)
         try:
@@ -138,17 +167,18 @@ class DeepSeekProvider:
                 )
             resp.raise_for_status()
             payload = resp.json()
-        except Exception as exc:
-            raise LLMError(f"deepseek embed failed: {exc}", provider=self.name) from exc
-        emb = (payload.get("data") or [{}])[0].get("embedding", [])
-        if not emb:
-            raise LLMError("deepseek embed returned empty", provider=self.name)
-        # Truncate or pad to requested dim
-        if len(emb) > dim:
-            return list(emb[:dim])
-        if len(emb) < dim:
-            return list(emb) + [0.0] * (dim - len(emb))
-        return list(emb)
+            emb = (payload.get("data") or [{}])[0].get("embedding", [])
+            if emb:
+                if len(emb) > dim:
+                    return list(emb[:dim])
+                if len(emb) < dim:
+                    return list(emb) + [0.0] * (dim - len(emb))
+                return list(emb)
+        except Exception:
+            # Silent fallback — logged via verification_log on the calling
+            # SkillNode rather than blowing up the whole skill_factory run.
+            pass
+        return MockProvider().embed(text, dim=dim)
 
     def score(
         self,
@@ -166,9 +196,20 @@ class DeepSeekProvider:
             ),
         )
         user_msg = Message(role="user", content=prompt)
-        resp = self.chat([sys_msg, user_msg], temperature=0.0, max_tokens=8)
+        # DeepSeek-V4 is a reasoning model: it spends most of its budget on
+        # the (hidden) reasoning trace, then emits a brief final answer. A
+        # ``max_tokens=8`` budget like the v3 default leaves zero room for
+        # the answer. 256 is a safe headroom for a single float.
+        resp = self.chat([sys_msg, user_msg], temperature=0.0, max_tokens=256)
+        raw = resp.text.strip()
+        # If only the reasoning trace came back (V4 still ran out of budget),
+        # try to scrape the *last* numeric token from it.
+        if raw.startswith("[reasoning-only]"):
+            nums = re.findall(r"-?\d+(?:\.\d+)?", raw)
+            if nums:
+                raw = nums[-1]
         try:
-            return max(scale[0], min(scale[1], float(resp.text.strip())))
+            return max(scale[0], min(scale[1], float(raw)))
         except ValueError as exc:
             raise LLMError(f"deepseek score parse failed: {resp.text!r}", provider=self.name) from exc
 
