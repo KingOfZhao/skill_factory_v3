@@ -23,9 +23,11 @@ The pipeline is **idempotent**: same inputs, same ``signal_weight`` → same
 
 from __future__ import annotations
 
+import os
 import time
 import uuid
 from collections.abc import Iterable
+from datetime import datetime
 
 from sf3.caf.layer1_sparse import Layer1Sparse
 from sf3.caf.layer2_gate import Layer2Gate
@@ -38,24 +40,69 @@ from sf3.schema import (
     SkillNode,
     WasteCorpusEntry,
 )
+from sf3.storage.edge_index import EdgeIndex
 
-# In-process edge store — Sprint 1 ships only the data-class for NetworkEdge,
-# so we keep a module-level dict here and let the ``sf3 are`` CLI dump it.
-# A real persistent edge index lands in Sprint 10 (skill graph backend).
+# In-process edge store — a per-run scratch cache. Sprint 10.2 promotes
+# the persistent layer to ``EdgeIndex`` (sf3.storage.edge_index); the dict
+# below is now a *cache* of that table for the current run_are call only.
+# It is reloaded from SQLite at the start of every run_are so writes from a
+# different process become visible without needing a manual refresh.
 _EDGE_STORE: dict[tuple[str, str], NetworkEdge] = {}
+_EDGE_INDEX: EdgeIndex | None = None
 
 
 def _edge_key(source_id: str, target_id: str) -> tuple[str, str]:
     return (source_id, target_id)
 
 
+def _get_edge_index() -> EdgeIndex:
+    """Lazy-initialise the SQLite-backed EdgeIndex.
+
+    The path can be overridden via the ``SF3_EDGES_PATH`` env var, which
+    is what unit tests do to redirect to ``tmp_path``. ``EdgeIndex`` is
+    cached at module level so we don't re-run the DDL on every upsert.
+    """
+    global _EDGE_INDEX
+    if _EDGE_INDEX is None:
+        env = os.environ.get("SF3_EDGES_PATH", "").strip()
+        path = env or "~/.skill_factory/edges.sqlite"
+        _EDGE_INDEX = EdgeIndex(path=path)
+    return _EDGE_INDEX
+
+
+def _reset_edge_index_for_tests() -> None:
+    """Drop the cached EdgeIndex handle so the next call re-reads
+    ``SF3_EDGES_PATH``. Tests call this between monkeypatch.setenv runs.
+    """
+    global _EDGE_INDEX
+    _EDGE_INDEX = None
+
+
+def _reload_edge_store_from_disk() -> None:
+    """Replace _EDGE_STORE's contents with whatever EdgeIndex holds.
+
+    Called at the top of run_are so a fresh process or a cross-process
+    write becomes visible.
+    """
+    _EDGE_STORE.clear()
+    for edge in _get_edge_index().list_all():
+        _EDGE_STORE[_edge_key(edge.source_id, edge.target_id)] = edge
+
+
 def get_edge_store() -> dict[tuple[str, str], NetworkEdge]:
-    """Expose the in-process edge store (read-only access for tests / CLI)."""
+    """Expose the in-process edge store (read-only access for tests / CLI).
+
+    Note: returns the *cached* dict only. To pull the current SQLite
+    state into the cache first, call :func:`_reload_edge_store_from_disk`
+    or run any ``run_are`` round.
+    """
     return _EDGE_STORE
 
 
 def reset_edge_store() -> None:
-    """Reset the module-level edge store. Useful for tests."""
+    """Reset the in-memory edge cache. Does NOT touch SQLite — tests that
+    need a clean SQLite should override ``SF3_EDGES_PATH`` to a tmp file.
+    """
     _EDGE_STORE.clear()
 
 
@@ -66,9 +113,18 @@ def _upsert_edge(
     new_arw: float,
     deltas: list[dict],
 ) -> tuple[bool, bool]:
-    """Insert or update an edge. Returns (created, updated)."""
+    """Insert or update an edge. Returns (created, updated).
+
+    Sprint 10.2: every successful upsert is immediately flushed to the
+    SQLite-backed :class:`EdgeIndex` and bumps ``updated_at``. ARW
+    no-ops (delta < 1e-9) skip the disk write — they would have been
+    rejected by the in-memory equality check anyway and skipping the
+    timestamp update keeps "when was this edge last actually changed?"
+    semantically meaningful.
+    """
     key = _edge_key(source.id, target.id)
     existing = _EDGE_STORE.get(key)
+    now = datetime.utcnow()
     if existing is None:
         edge = NetworkEdge(
             edge_id=f"E-{uuid.uuid4().hex[:8].upper()}",
@@ -77,8 +133,11 @@ def _upsert_edge(
             kind="depends_on",
             weight=1.0,
             attention_residual_weight=new_arw,
+            created_at=now,
+            updated_at=now,
         )
         _EDGE_STORE[key] = edge
+        _get_edge_index().upsert(edge)
         deltas.append(
             {
                 "edge_id": edge.edge_id,
@@ -93,6 +152,8 @@ def _upsert_edge(
     if abs(before - new_arw) < 1e-9:
         return False, False
     existing.attention_residual_weight = new_arw
+    existing.updated_at = now
+    _get_edge_index().upsert(existing)
     deltas.append(
         {
             "edge_id": existing.edge_id,
@@ -142,6 +203,11 @@ def run_are(
     """
     nodes_list = list(nodes)
     waste_list = list(waste or [])
+
+    # Sprint 10.2: pull persisted edges into the in-memory cache so this
+    # round's _upsert_edge calls see the same baseline a previous run
+    # (possibly from a different process) committed to disk.
+    _reload_edge_store_from_disk()
 
     timing: dict[str, float] = {}
 

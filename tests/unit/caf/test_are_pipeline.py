@@ -345,3 +345,100 @@ def test_validate_or_waste_hook_swallows_exceptions(monkeypatch) -> None:
     # Even for invalid payloads, the hook must not break the gate.
     out = validate_or_waste({"id": "SK-BROKEN"})  # missing required P0 fields
     assert isinstance(out, WasteCorpusEntry)
+
+
+# ===========================================================================
+# Sprint 10.2 — EdgeIndex cross-process persistence
+# ===========================================================================
+
+
+def test_run_are_writes_edges_to_sqlite(monkeypatch, tmp_path) -> None:
+    """A clean run_are must persist its `_upsert_edge` writes to the
+    SQLite EdgeIndex, not just the in-memory dict."""
+    from sf3.caf.are_pipeline import _reset_edge_index_for_tests, reset_edge_store
+    from sf3.storage.edge_index import EdgeIndex
+
+    monkeypatch.setenv("SF3_EDGES_PATH", str(tmp_path / "edges.sqlite"))
+    _reset_edge_index_for_tests()
+    reset_edge_store()
+    EdgeIndex(path=tmp_path / "edges.sqlite").clear()  # belt + braces
+
+    nodes = [
+        _node(minimal_p0(), sid=f"SK-PERS-{i}", signal=0.9 - i * 0.05)
+        for i in range(8)
+    ]
+    report = run_are(nodes)
+    assert report.edges_created >= 1
+
+    # Open a fresh EdgeIndex handle pointing at the same file (simulates
+    # a separate process) — must see the rows the run_are call just wrote.
+    fresh = EdgeIndex(path=tmp_path / "edges.sqlite")
+    persisted = fresh.list_all()
+    assert len(persisted) == report.edges_created
+    for edge in persisted:
+        assert edge.kind == "depends_on"
+        assert edge.attention_residual_weight > 0.0
+        # Sprint 10.2 invariant: fresh writes have updated_at == created_at.
+        assert edge.updated_at == edge.created_at
+
+
+def test_second_run_are_reads_existing_edges_and_updates_in_place(
+    monkeypatch, tmp_path
+) -> None:
+    """Run #2 must hydrate the in-memory cache from SQLite at the top
+    of run_are, so the second round produces 0 edges_created (every
+    edge was already on disk) and updated_at advances on changed ARWs.
+    """
+    from sf3.caf.are_pipeline import _reset_edge_index_for_tests, reset_edge_store
+    from sf3.storage.edge_index import EdgeIndex
+
+    monkeypatch.setenv("SF3_EDGES_PATH", str(tmp_path / "edges.sqlite"))
+    _reset_edge_index_for_tests()
+    reset_edge_store()
+    EdgeIndex(path=tmp_path / "edges.sqlite").clear()
+
+    nodes = [
+        _node(minimal_p0(), sid=f"SK-IDEM-{i}", signal=0.9 - i * 0.05)
+        for i in range(6)
+    ]
+
+    # Run 1 — populates SQLite.
+    r1 = run_are(nodes)
+    edges_after_r1 = EdgeIndex(path=tmp_path / "edges.sqlite").list_all()
+    assert r1.edges_created >= 1
+    assert len(edges_after_r1) == r1.edges_created
+
+    # Wipe ONLY the in-memory cache, leave SQLite intact. This is the
+    # exact "second process" scenario.
+    reset_edge_store()
+    _reset_edge_index_for_tests()
+
+    # Run 2 — same corpus, same signal_weights. Edges already exist on
+    # disk. Idempotency: 0 created, 0 updated (ARWs match exactly).
+    r2 = run_are(nodes)
+    assert r2.edges_created == 0, (
+        "second run on identical corpus must not create new edges; "
+        "EdgeIndex read-through is broken"
+    )
+    assert r2.edges_updated == 0, (
+        "ARWs are deterministic from signal_weights; identical inputs "
+        "must produce zero updates"
+    )
+
+    # SQLite still has the same N rows; updated_at unchanged because the
+    # ARW deltas were no-ops.
+    edges_after_r2 = sorted(
+        EdgeIndex(path=tmp_path / "edges.sqlite").list_all(),
+        key=lambda e: e.edge_id,
+    )
+    assert len(edges_after_r2) == len(edges_after_r1)
+    for before_edge, after_edge in zip(
+        sorted(edges_after_r1, key=lambda e: e.edge_id),
+        edges_after_r2,
+        strict=True,
+    ):
+        assert before_edge.edge_id == after_edge.edge_id
+        assert before_edge.updated_at == after_edge.updated_at, (
+            "no-op upsert must not bump updated_at; otherwise "
+            "doctor --edges loses its 'when last actually changed' signal"
+        )

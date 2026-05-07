@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 EdgeKind = Literal[
     "depends_on",       # SkillNode A requires SkillNode B
@@ -41,6 +41,24 @@ class NetworkEdge(BaseModel):
         ),
     )
     created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(
+        default_factory=datetime.utcnow,
+        description=(
+            "Last time the edge's attention_residual_weight was mutated by "
+            "ARE. On creation equals created_at; thereafter bumped on each "
+            "non-no-op _upsert_edge call (Sprint 10.2)."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _default_updated_at_to_created_at(self) -> NetworkEdge:
+        # If a caller passed created_at explicitly but left updated_at to
+        # the factory default (which fires later than created_at's), we
+        # mirror created_at so a freshly-built edge has updated_at ==
+        # created_at to the microsecond. Idempotent on subsequent saves.
+        if self.updated_at < self.created_at:
+            object.__setattr__(self, "updated_at", self.created_at)
+        return self
 
     model_config = {
         "extra": "forbid",
