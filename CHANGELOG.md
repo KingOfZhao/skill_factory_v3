@@ -8,6 +8,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Sprint 10 — skill-graph hardening** (complete, 2026-05-08):
+  - `lock:content` / `lock:pre` / `lock:post` tag convention plus
+    `is_locked(node, kind)` helper. Any node carrying one of these
+    tags short-circuits the matching R9 rewrite **before** any
+    LLM provider call. SK-SF3-META carries `lock:content` by
+    default, retiring the Sprint 9 R9-translated-meta-content
+    incident at the source (~21 second reflect saving on the
+    meta-skill).
+  - `PatchProposal.duration_ms` and a "## R9 timing" section in
+    the `reflect --all` batch markdown — per-rule total / avg /
+    max wall-clock for every R9 patch in the batch.
+  - `sf3.schema.network_edge.NetworkEdge.updated_at` (new field;
+    mirrors `created_at` on insert; bumped only on non-no-op
+    `_upsert_edge` calls so it stays meaningful).
+  - `sf3.storage.edge_index.EdgeIndex` SQLite-backed wrapper for
+    `network_edges` (PK `edge_id`, UNIQUE source/target/kind,
+    indexes on `kind`, `source_id`, `target_id`). The ARE
+    pipeline reads through to it on every `run_are` so
+    cross-process ARW writes are visible without a refresh
+    incantation.
+  - `SQLiteIndex.list_all()` — bulk reader needed by the
+    Sprint 10.3 visualisation.
+  - `sf3 doctor --edges` with `--top-k`, `--min-arw`, `--dot`,
+    `--json`. Writes a Graphviz DOT to
+    `analysis_runs/edge_graphs/edges-<ISO>.dot` (gitignored) and
+    prints a top-K-by-ARW table. Node label format
+    `SK-ID\nscore=X.XX\nlock:...`; edge label
+    `arw=X.XX\nupdated=YYYY-MM-DD`. No `graphviz` Python
+    dependency — users run `dot -Tpng` themselves.
+  - Test sandboxing: new top-level `tests/conftest.py` redirects
+    `SF3_EDGES_PATH` to a session-scoped tmp file so the test
+    suite can no longer mutate `~/.skill_factory/edges.sqlite`.
+  - End-to-end live logs and run summaries:
+    `analysis_runs/{step10_1_lock_content_log,
+    r9_timing_sample_summary, step10_2_edge_persistence_log,
+    step10_3_doctor_edges_log, sprint10_summary,
+    sprint11_scope_draft}.md`.
+
 - **Sprint 9 — self-reflection loop** (complete, 2026-05-07):
   - `sf3.caf.are_pipeline.run_are` closed-loop ARE round with
     attention-residual-weight upserts and metaphor RVF revival.

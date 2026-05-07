@@ -64,6 +64,8 @@ analysis_runs/r9_dryrun/
 # Sprint 9: per-run sf3 skill reflect reports (single-node + batch)
 analysis_runs/reflect_reports/
 analysis_runs/reflect_reports/reflect-batch-*/
+analysis_runs/edge_graphs/
+analysis_runs/edge_graphs/edges-*.dot
 
 # Secrets
 .env

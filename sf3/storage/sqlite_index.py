@@ -155,6 +155,19 @@ class SQLiteIndex:
             row = conn.execute("SELECT COUNT(*) AS c FROM skill_nodes").fetchone()
         return int(row["c"])
 
+    def list_all(self) -> list[SkillNode]:
+        """Return every persisted SkillNode (Sprint 10.3).
+
+        Used by ``sf3 doctor --edges`` to enrich the DOT label with
+        per-node ``validation_score`` and ``lock:*`` tags. Sorted by
+        id for deterministic output.
+        """
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM skill_nodes ORDER BY id"
+            ).fetchall()
+        return [SkillNode(**json.loads(r["payload_json"])) for r in rows]
+
     # ── waste-corpus convenience ───────────────────────────────
 
     def upsert_waste(

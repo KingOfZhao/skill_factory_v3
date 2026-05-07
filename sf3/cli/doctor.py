@@ -16,7 +16,7 @@ import sys
 import typer
 
 from sf3 import __version__
-from sf3.cli.ui import banner, ok, warn
+from sf3.cli.ui import banner, info, ok, warn
 
 app = typer.Typer(name="doctor", help="Self-check (Sprint 8).", no_args_is_help=False, invoke_without_command=True)
 
@@ -28,6 +28,34 @@ def doctor(
     llm: bool = typer.Option(False, "--llm", help="Check LLM provider balance (Sprint 8)."),
     rvf: bool = typer.Option(False, "--rvf", help="Check RVF extraction failure rate (Sprint 8)."),
     go_no_go: bool = typer.Option(False, "--go-no-go", help="14-metric Go/No-Go check (Sprint 8)."),
+    edges: bool = typer.Option(
+        False,
+        "--edges",
+        help=(
+            "Inspect the persisted ARE edge store (Sprint 10.3). Writes a "
+            "Graphviz DOT to analysis_runs/edge_graphs/edges-<ISO>.dot and "
+            "prints the top-K edges by attention_residual_weight."
+        ),
+    ),
+    top_k: int = typer.Option(
+        10, "--top-k", help="With --edges: how many top-ARW edges to print."
+    ),
+    min_arw: float = typer.Option(
+        0.0,
+        "--min-arw",
+        help=(
+            "With --edges: drop edges whose attention_residual_weight is "
+            "below this threshold from BOTH the DOT output and the table."
+        ),
+    ),
+    dot: str = typer.Option(
+        "",
+        "--dot",
+        help=(
+            "With --edges: explicit DOT output path. Defaults to "
+            "analysis_runs/edge_graphs/edges-<ISO>.dot."
+        ),
+    ),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output."),  # noqa: ARG001
 ) -> None:
     """Run self-check. With no flags, prints a basic environment summary."""
@@ -45,6 +73,11 @@ def doctor(
         return
     if go_no_go:
         _run_go_no_go(json_out=as_json)
+        return
+    if edges:
+        _run_edges_check(
+            top_k=top_k, min_arw=min_arw, dot_path=dot, json_out=as_json
+        )
         return
 
     # Default: basic environment summary (Sprint 1).
@@ -185,3 +218,82 @@ def _run_go_no_go(*, json_out: bool) -> None:
     else:
         warn(f"verdict: NO-GO  ({report['passed']}/{report['total']}) — start Sprint 9 fix")
         raise typer.Exit(code=1)
+
+
+def _run_edges_check(
+    *,
+    top_k: int,
+    min_arw: float,
+    dot_path: str,
+    json_out: bool,
+) -> None:
+    """``sf3 doctor --edges`` — Sprint 10.3 ARE edge store inspector.
+
+    Reads the persisted :class:`~sf3.storage.edge_index.EdgeIndex` plus
+    the SkillNode :class:`~sf3.storage.sqlite_index.SQLiteIndex`,
+    drops everything below ``min_arw``, writes a Graphviz DOT to
+    ``--dot`` (default ``analysis_runs/edge_graphs/edges-<ISO>.dot``)
+    and prints the top-``--top-k`` edges by ARW.
+    """
+    import json as _json
+    from datetime import datetime as _dt
+    from pathlib import Path as _Path
+
+    from sf3.factory.edge_doctor import render_edges_dot, top_k_arw_table
+    from sf3.storage.edge_index import EdgeIndex
+    from sf3.storage.sqlite_index import SQLiteIndex
+
+    edge_idx = EdgeIndex()
+    edges = edge_idx.list_all()
+    nodes = SQLiteIndex().list_all()
+
+    surviving = [e for e in edges if e.attention_residual_weight >= min_arw]
+
+    # Resolve the DOT path early so the JSON output can reference it.
+    if dot_path:
+        out_path = _Path(dot_path).expanduser().resolve()
+    else:
+        ts = _dt.utcnow().strftime("%Y%m%dT%H%M%S")
+        out_path = (
+            _Path("analysis_runs/edge_graphs") / f"edges-{ts}.dot"
+        ).resolve()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    dot = render_edges_dot(edges, nodes, min_arw=min_arw)
+    out_path.write_text(dot, encoding="utf-8")
+
+    table = top_k_arw_table(edges, top_k=top_k, min_arw=min_arw)
+
+    if json_out:
+        print(
+            _json.dumps(
+                {
+                    "edge_count_total": len(edges),
+                    "edge_count_after_filter": len(surviving),
+                    "min_arw": min_arw,
+                    "top_k": top_k,
+                    "dot_path": str(out_path),
+                    "top_edges": table,
+                },
+                indent=2,
+            )
+        )
+        return
+
+    banner(
+        "sf3 doctor --edges",
+        f"{len(surviving)} / {len(edges)} edges (≥ ARW {min_arw:.2f})",
+    )
+    ok(f"DOT written : {out_path}")
+    info(f"render with : dot -Tpng {out_path.name} -o edges.png")
+    info(f"node count  : {len({sid for e in surviving for sid in (e.source_id, e.target_id)})}")
+    info(f"top-{top_k}      :")
+    if not table:
+        warn("  (no edges survived the filter)")
+        return
+    for i, row in enumerate(table, 1):
+        info(
+            f"  {i:>2}. arw={row['arw']:.4f}  "
+            f"{row['source']:<32s} -> {row['target']:<32s}  "
+            f"updated={row['updated_at']}  ({row['kind']})"
+        )
