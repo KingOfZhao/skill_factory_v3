@@ -1,0 +1,124 @@
+"""sf3.cli.main — top-level typer app (Sprint 1).
+
+Plan §8: a single binary `sf3` (short) / `skill_factory_v3` (long) routes to a
+small, well-named set of subcommands. Sprint 1 wires every subcommand stub so
+``sf3 --help`` already shows the full Apple-HIG-style menu — concrete logic
+lands in later sprints.
+
+Implementation status by subcommand
+-----------------------------------
+- ``sf3 skill new``                — Sprint 1 ✅ (live: generates a SkillNode)
+- ``sf3 skill check / opt / verify`` — Sprint 1 stub
+- ``sf3 paper *``                  — Sprint 2 stub
+- ``sf3 caf *``                    — Sprint 4 stub
+- ``sf3 rvf *``                    — Sprint 5 stub
+- ``sf3 collide *``                — Sprint 6 stub
+- ``sf3 nas *``                    — Sprint 2 / 7 stub
+- ``sf3 doctor *``                 — Sprint 8 stub (skeleton)
+- ``sf3 status``                   — Sprint 8 stub
+- ``sf3 bench``                    — Sprint 8 stub
+- ``sf3 --full-run``               — Sprint 8 stub (orchestrator)
+
+Run ``sf3 --help`` to see the full surface.
+"""
+
+from __future__ import annotations
+
+import typer
+
+from sf3 import __version__
+from sf3.cli import (
+    bench as bench_cli,
+    caf as caf_cli,
+    collide as collide_cli,
+    doctor as doctor_cli,
+    nas as nas_cli,
+    paper as paper_cli,
+    rvf as rvf_cli,
+    skill as skill_cli,
+    status as status_cli,
+)
+from sf3.cli.ui import banner, info, ok
+
+# ---------------------------------------------------------------------------
+# Root app
+# ---------------------------------------------------------------------------
+
+app = typer.Typer(
+    name="sf3",
+    help=(
+        "SKILL_factory v3 — AGI cognitive self-consistency operating system.\n\n"
+        "Usage examples:\n"
+        "  sf3 skill new --topic 'attention residuals'\n"
+        "  sf3 paper harvest --top 50\n"
+        "  sf3 doctor --go-no-go\n"
+        "  sf3 --full-run"
+    ),
+    no_args_is_help=True,
+    rich_markup_mode="rich",
+    context_settings={"help_option_names": ["-h", "--help"]},
+)
+
+# ---------------------------------------------------------------------------
+# Subcommand groups — each child file owns its `app = typer.Typer(...)`
+# ---------------------------------------------------------------------------
+
+app.add_typer(skill_cli.app, name="skill", help="Skill lifecycle: new / check / opt / verify.")
+app.add_typer(paper_cli.app, name="paper", help="Paper harvest: arxiv → SkillNode (Sprint 2).")
+app.add_typer(caf_cli.app, name="caf", help="Corpus Attention Filter inspection (Sprint 4).")
+app.add_typer(rvf_cli.app, name="rvf", help="Residual Valid Fragment ops (Sprint 5).")
+app.add_typer(collide_cli.app, name="collide", help="Collision engine ops (Sprint 6).")
+app.add_typer(nas_cli.app, name="nas", help="NAS push / pull / status / test (Sprint 2 / 7).")
+app.add_typer(doctor_cli.app, name="doctor", help="Self-check: --nas / --llm / --rvf / --go-no-go (Sprint 8).")
+app.add_typer(status_cli.app, name="status", help="Global dashboard (Sprint 8).")
+app.add_typer(bench_cli.app, name="bench", help="Benchmarks: SWE-bench / GAIA subset (Sprint 8).")
+
+
+# ---------------------------------------------------------------------------
+# Top-level callback (handles --version + --full-run flag)
+# ---------------------------------------------------------------------------
+
+
+def _print_version(value: bool) -> None:
+    if value:
+        info(f"sf3 (skill_factory_v3) {__version__}")
+        raise typer.Exit(0)
+
+
+@app.callback(invoke_without_command=True)
+def _root(
+    ctx: typer.Context,
+    version: bool = typer.Option(  # noqa: B008 — typer pattern
+        False,
+        "--version",
+        callback=_print_version,
+        is_eager=True,
+        help="Print sf3 version and exit.",
+    ),
+    full_run: bool = typer.Option(  # noqa: B008 — typer pattern
+        False,
+        "--full-run",
+        help="One-shot pipeline: harvest → gen → ARE → collide → NAS (Sprint 8).",
+    ),
+) -> None:
+    """Top-level callback. Invoked even when no subcommand is given."""
+    if full_run:
+        banner("sf3 --full-run", "harvest → gen → ARE → collide → NAS")
+        # Sprint 8 will wire this to sf3.orchestrator.pipeline.run_full_pipeline.
+        info("--full-run is implemented in Sprint 8 (orchestrator).")
+        ok("Sprint 1 placeholder: see plan §6 for delivery roadmap.")
+        raise typer.Exit(0)
+
+    # When no subcommand is provided typer auto-prints --help (no_args_is_help).
+    if ctx.invoked_subcommand is None and not version:
+        # `--help` is already auto-shown by typer; nothing else to do.
+        pass
+
+
+# Convenience entry-point so `python -m sf3` also works.
+def main() -> None:  # pragma: no cover
+    app()
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()
