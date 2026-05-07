@@ -49,13 +49,16 @@ metrics.log
 offline_buffer/
 
 # Generated artifacts
-verification_*.md                # phase-0 paper verification reports
-harvest_report_*.md              # weekly harvest reports
+# phase-0 paper verification reports
+verification_*.md
+# weekly harvest reports
+harvest_report_*.md
 shard-*.json
 shard-*.a.json
 shard-*.b.json
 storage/index.json
-analysis_runs/are_reports/       # Sprint 9: per-run ARE round reports
+# Sprint 9: per-run ARE round reports
+analysis_runs/are_reports/
 
 # Secrets
 .env
