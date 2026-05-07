@@ -142,6 +142,35 @@ def test_sqlite_index_upsert_and_search(tmp_path: Path) -> None:
     assert fetched is not None and fetched.id == node.id
 
 
+def test_sqlite_index_searches_trigger_keywords(tmp_path: Path) -> None:
+    """trigger_keywords are the primary recall signal an agent uses to pick a
+    skill, so they must be indexed by the FTS5 layer alongside content / tags.
+
+    Regression for the bug surfaced by the figma-to-flutter v3 register
+    pipeline (2026-05-07): a search for an exact trigger keyword like
+    ``"sms-login-dialog"`` returned 0 hits even when an indexed skill
+    declared that exact trigger keyword.
+    """
+    idx = SQLiteIndex(tmp_path / "idx.sqlite")
+    payload = minimal_p0()
+    payload["content"] = "Pixel-perfect Figma popup recipe."
+    payload["tags"] = ["codegen"]
+    payload["trigger_keywords"] = [
+        "sms-login-dialog",
+        "alpha-hex-color",
+        "focus-border",
+    ]
+    node = SkillNode(**payload)
+    idx.upsert(node)
+
+    # FTS5's default tokenizer splits on `-`, so the user can search for any
+    # of the three sub-tokens of a kebab-case trigger keyword.
+    for tok in ("sms", "alpha", "focus", "border"):
+        assert node.id in idx.search(tok), (
+            f"trigger keyword token {tok!r} should match the indexed skill"
+        )
+
+
 def test_sqlite_index_waste_storage(tmp_path: Path) -> None:
     idx = SQLiteIndex(tmp_path / "idx.sqlite")
     idx.upsert_waste(

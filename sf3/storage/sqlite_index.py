@@ -120,9 +120,14 @@ class SQLiteIndex:
             )
             # FTS upsert: delete then re-insert (FTS5 has no UPSERT yet).
             conn.execute("DELETE FROM skill_nodes_fts WHERE id = ?", (node.id,))
+            # Index tags + trigger_keywords together in the `tags` FTS column.
+            # trigger_keywords are the primary recall signal (an agent looking
+            # for a "sms-login-dialog" skill won't necessarily put that phrase
+            # in the free-form content), so they belong in the search index.
+            tag_blob = " ".join(node.tags) + " " + " ".join(node.trigger_keywords)
             conn.execute(
                 "INSERT INTO skill_nodes_fts (id, content, description, tags) VALUES (?,?,?,?)",
-                (node.id, node.content, node.description, " ".join(node.tags)),
+                (node.id, node.content, node.description, tag_blob.strip()),
             )
 
     def get(self, skill_id: str) -> SkillNode | None:

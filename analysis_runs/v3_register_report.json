@@ -1,0 +1,177 @@
+{
+  "ran_at": "2026-05-07T07:37:26.893490Z",
+  "pre_index_count": 9,
+  "post_index_count": 9,
+  "registered_ids": [
+    "SK-FIGMA-FLUTTER-V3-MONO",
+    "SK-FIGMA-FLUTTER-V3-URLP",
+    "SK-FIGMA-FLUTTER-V3-ASSET",
+    "SK-FIGMA-FLUTTER-V3-XLATE",
+    "SK-FIGMA-FLUTTER-V3-PIXDIFF"
+  ],
+  "fts_search": {
+    "figma": [
+      "SK-FIGMA-FLUTTER-V3-MONO",
+      "SK-FIGMA-FLUTTER-V3-URLP",
+      "SK-FIGMA-FLUTTER-V3-ASSET",
+      "SK-FIGMA-FLUTTER-V3-XLATE",
+      "SK-FIGMA-FLUTTER-V3-PIXDIFF"
+    ],
+    "flutter": [
+      "SK-FIGMA-FLUTTER-V3-MONO",
+      "SK-FIGMA-FLUTTER-V3-URLP",
+      "SK-FIGMA-FLUTTER-V3-ASSET",
+      "SK-FIGMA-FLUTTER-V3-XLATE",
+      "SK-FIGMA-FLUTTER-V3-PIXDIFF"
+    ],
+    "real-world-tested": [
+      "SK-FIGMA-FLUTTER-V3-MONO",
+      "SK-FIGMA-FLUTTER-V3-URLP",
+      "SK-FIGMA-FLUTTER-V3-ASSET",
+      "SK-FIGMA-FLUTTER-V3-XLATE",
+      "SK-FIGMA-FLUTTER-V3-PIXDIFF"
+    ]
+  },
+  "rows": [
+    {
+      "id": "SK-FIGMA-FLUTTER-V3-MONO",
+      "scope": "monolith",
+      "src": "analysis_runs/figma_to_flutter_skill_node_optimized.json",
+      "out": "analysis_runs/v3/sk-figma-flutter-v3-mono.skill.json",
+      "shard_id": 726,
+      "before": {
+        "validation_score": 0.8200000000000001,
+        "signal_weight": 1.0,
+        "audit_count": 14,
+        "script_count": 7
+      },
+      "after": {
+        "validation_score": 0.8200000000000001,
+        "signal_weight": 1.0,
+        "audit_count": 14,
+        "script_count": 7
+      },
+      "verify_ms": 0.7,
+      "optimize_ms": 0.2,
+      "patches_applied": [
+        {
+          "rule": "R8_audit_evidence_backfill",
+          "field": "audit_evidence",
+          "delta": 0.0
+        }
+      ]
+    },
+    {
+      "id": "SK-FIGMA-FLUTTER-V3-URLP",
+      "scope": "url_parser",
+      "src": "analysis_runs/atoms/sk-figma-url-parser.skill.json",
+      "out": "analysis_runs/v3/sk-figma-flutter-v3-urlp.skill.json",
+      "shard_id": 753,
+      "before": {
+        "validation_score": 0.91,
+        "signal_weight": 0.7,
+        "audit_count": 3,
+        "script_count": 7
+      },
+      "after": {
+        "validation_score": 0.91,
+        "signal_weight": 0.7,
+        "audit_count": 3,
+        "script_count": 7
+      },
+      "verify_ms": 0.0,
+      "optimize_ms": 0.1,
+      "patches_applied": [
+        {
+          "rule": "R8_audit_evidence_backfill",
+          "field": "audit_evidence",
+          "delta": 0.0
+        }
+      ]
+    },
+    {
+      "id": "SK-FIGMA-FLUTTER-V3-ASSET",
+      "scope": "asset_exporter",
+      "src": "analysis_runs/atoms/sk-figma-asset-exporter.skill.json",
+      "out": "analysis_runs/v3/sk-figma-flutter-v3-asset.skill.json",
+      "shard_id": 292,
+      "before": {
+        "validation_score": 0.8900000000000001,
+        "signal_weight": 0.7,
+        "audit_count": 7,
+        "script_count": 7
+      },
+      "after": {
+        "validation_score": 0.8900000000000001,
+        "signal_weight": 0.7,
+        "audit_count": 7,
+        "script_count": 7
+      },
+      "verify_ms": 0.0,
+      "optimize_ms": 0.1,
+      "patches_applied": [
+        {
+          "rule": "R8_audit_evidence_backfill",
+          "field": "audit_evidence",
+          "delta": 0.0
+        }
+      ]
+    },
+    {
+      "id": "SK-FIGMA-FLUTTER-V3-XLATE",
+      "scope": "swiftui_xlate",
+      "src": "analysis_runs/atoms/sk-swiftui-to-flutter-xlate.skill.json",
+      "out": "analysis_runs/v3/sk-figma-flutter-v3-xlate.skill.json",
+      "shard_id": 402,
+      "before": {
+        "validation_score": 0.91,
+        "signal_weight": 0.7,
+        "audit_count": 8,
+        "script_count": 7
+      },
+      "after": {
+        "validation_score": 0.91,
+        "signal_weight": 0.7,
+        "audit_count": 8,
+        "script_count": 7
+      },
+      "verify_ms": 0.0,
+      "optimize_ms": 0.1,
+      "patches_applied": [
+        {
+          "rule": "R8_audit_evidence_backfill",
+          "field": "audit_evidence",
+          "delta": 0.0
+        }
+      ]
+    },
+    {
+      "id": "SK-FIGMA-FLUTTER-V3-PIXDIFF",
+      "scope": "pixel_diff",
+      "src": "analysis_runs/atoms/sk-pixel-diff-validator.skill.json",
+      "out": "analysis_runs/v3/sk-figma-flutter-v3-pixdiff.skill.json",
+      "shard_id": 498,
+      "before": {
+        "validation_score": 0.91,
+        "signal_weight": 0.7,
+        "audit_count": 3,
+        "script_count": 7
+      },
+      "after": {
+        "validation_score": 0.91,
+        "signal_weight": 0.7,
+        "audit_count": 3,
+        "script_count": 7
+      },
+      "verify_ms": 0.0,
+      "optimize_ms": 0.1,
+      "patches_applied": [
+        {
+          "rule": "R8_audit_evidence_backfill",
+          "field": "audit_evidence",
+          "delta": 0.0
+        }
+      ]
+    }
+  ]
+}
