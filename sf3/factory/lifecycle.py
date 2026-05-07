@@ -3,16 +3,26 @@
 The user-facing CLI `sf3 skill new / check / opt / verify` (Sprint 1) hands
 off here for the ARE-aware variant. Each step returns a SkillNode or a
 WasteCorpusEntry — the validate_or_waste contract holds end-to-end.
+
+Sprint 9 Step 3 adds :meth:`LifecycleOrchestrator.reflect`, a single-node
+outer loop that wraps verify + optimize + ARE round with a snapshot-based
+rollback safety net.
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable
 from typing import Any
 
 from sf3.factory.neuro_symbolic_gen import generate
 from sf3.papers.neuro_symbolic import validate_causality
-from sf3.schema import SkillNode, SymbolicLogic, WasteCorpusEntry
+from sf3.schema import (
+    ReflectReport,
+    SkillNode,
+    SymbolicLogic,
+    WasteCorpusEntry,
+)
 
 
 class LifecycleOrchestrator:
@@ -89,3 +99,129 @@ class LifecycleOrchestrator:
         )
         node.validation_score = causality["score"]
         return causality
+
+    # ─── Sprint 9 Step 3 — single-node outer loop ─────────────────────────
+    def reflect(
+        self,
+        node: SkillNode,
+        *,
+        shallow: bool = False,
+        deep_llm: bool = False,
+        run_are: bool = True,
+        are_corpus: Iterable[SkillNode] | None = None,
+        are_waste: Iterable[WasteCorpusEntry] | None = None,
+    ) -> ReflectReport:
+        """End-to-end self-reflection on one SkillNode.
+
+        Pipeline (each stage gated):
+
+        1. ``verify`` — always.
+        2. ``optimize(deep=True)`` — unless ``shallow=True``. R9 LLM rules
+           are appended iff ``deep_llm=True`` (transient
+           ``SF3_LLM_REWRITE=1`` env override, restored on the way out).
+        3. One ARE round on ``are_corpus`` (defaults to ``[node]`` when
+           caller did not supply a wider corpus). Skipped when
+           ``shallow=True`` or ``run_are=False``.
+        4. Final ``verify`` — always.
+        5. **Rollback** — if the final ``validation_score`` regressed
+           below the pre-pipeline baseline by more than 1e-6, the
+           orchestrator restores ``node`` from a JSON snapshot taken at
+           step 0 and the report records ``rollback_triggered=True``.
+
+        The function mutates ``node`` in place — same contract as
+        ``verify`` / ``optimize`` — and returns a :class:`ReflectReport`
+        the caller is free to persist.
+        """
+        import os as _os
+
+        before_score = node.validation_score
+        snapshot_json = node.model_dump_json()
+
+        notes: list[str] = []
+        optimize_iterations = 0
+        optimize_patches: list[dict[str, Any]] = []
+        optimize_improvement = 0.0
+        are_report_obj = None
+
+        # 1. Always-on verify.
+        self.verify(node)
+
+        if not shallow:
+            # 2. Optimize (deep) with optional R9 transient enable.
+            prev_env = _os.environ.get("SF3_LLM_REWRITE")
+            if deep_llm:
+                _os.environ["SF3_LLM_REWRITE"] = "1"
+            try:
+                self.optimize(node, deep=True)
+            finally:
+                if deep_llm:
+                    if prev_env is None:
+                        _os.environ.pop("SF3_LLM_REWRITE", None)
+                    else:
+                        _os.environ["SF3_LLM_REWRITE"] = prev_env
+
+            opt_report = node.__dict__.pop("last_optimization_report", None)
+            if opt_report is not None:
+                optimize_iterations = opt_report.iterations
+                optimize_patches = [
+                    {
+                        "rule": p.rule,
+                        "field": p.field,
+                        "delta_score": p.delta_score,
+                        "note": p.note,
+                    }
+                    for p in opt_report.proposals_applied
+                ]
+                optimize_improvement = opt_report.improvement
+
+            # 3. Optional ARE round.
+            if run_are:
+                # Late import to keep `lifecycle` importable in pure-schema
+                # environments (CAF has a heavier transitive surface).
+                from sf3.caf.are_pipeline import run_are as _run_are
+
+                corpus = list(are_corpus) if are_corpus is not None else [node]
+                # Make sure the target node is in the corpus regardless of
+                # what the caller passed in — reflecting on a node that is
+                # not in its own ARE input would be silently degenerate.
+                if not any(n.id == node.id for n in corpus):
+                    corpus.append(node)
+                are_report_obj = _run_are(
+                    corpus,
+                    waste=list(are_waste) if are_waste is not None else None,
+                )
+                notes.extend(are_report_obj.notes)
+
+        # 4. Final verify (catches stale validation_score after ARE).
+        self.verify(node)
+        after_score = node.validation_score
+
+        # 5. Rollback if the round regressed the score.
+        rollback_triggered = False
+        rollback_reason = ""
+        if after_score < before_score - 1e-6:
+            rollback_triggered = True
+            rollback_reason = (
+                f"final score {after_score:.4f} < baseline {before_score:.4f}; "
+                "restored from pre-pipeline snapshot"
+            )
+            restored = SkillNode.model_validate_json(snapshot_json)
+            for k, v in restored.model_dump().items():
+                setattr(node, k, v)
+            after_score = node.validation_score
+
+        return ReflectReport(
+            skill_id=node.id,
+            shallow=shallow,
+            deep_llm=deep_llm,
+            are_ran=are_report_obj is not None,
+            before_validation_score=before_score,
+            after_validation_score=after_score,
+            optimize_iterations=optimize_iterations,
+            optimize_patches=optimize_patches,
+            optimize_improvement=optimize_improvement,
+            are_report=are_report_obj,
+            rollback_triggered=rollback_triggered,
+            rollback_reason=rollback_reason,
+            notes=notes,
+        )

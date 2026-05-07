@@ -400,3 +400,151 @@ def skill_verify(
         info(f"causality_score : {causality['score']:.4f}")
         info(f"conflict_free   : {causality['conflict_free']}")
         info(f"log             : {causality['log']}")
+
+
+@app.command("reflect")
+def skill_reflect(
+    skill_id: str = typer.Argument(..., help="SkillNode id to reflect on."),
+    shallow: bool = typer.Option(
+        False,
+        "--shallow",
+        help="Only run verify (skip optimize and ARE). Mutually exclusive with --deep-llm.",
+    ),
+    no_are: bool = typer.Option(
+        False,
+        "--no-are",
+        help="Skip the ARE round (CAF cascade + metaphor RVF revival).",
+    ),
+    deep_llm: bool = typer.Option(
+        False,
+        "--deep-llm",
+        help="Enable R9 LLM rewrites during the optimize stage (sets SF3_LLM_REWRITE=1 transiently).",
+    ),
+    file: Path | None = typer.Option(
+        None,
+        "--file",
+        "-f",
+        help="Load/save the SkillNode from this JSON file instead of SQLiteIndex.",
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Run reflect and print the report, but do not persist node changes or write the report file.",
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Emit JSON to stdout."),
+    report_dir: Path = typer.Option(
+        Path("analysis_runs/reflect_reports"),
+        "--report-dir",
+        help="Directory to write ReflectReport JSON files into.",
+    ),
+) -> None:
+    """Sprint 9 Step 3 — single-node outer loop.
+
+    Default pipeline = verify + optimize(deep) + ARE round.
+    Use --shallow for verify-only, --no-are to skip the ARE round, or
+    --deep-llm to enable R9 LLM rewrites for this command only.
+    """
+    from sf3.factory import LifecycleOrchestrator
+
+    if shallow and deep_llm:
+        fail(
+            "incompatible_flags",
+            reason="--shallow disables optimize, so --deep-llm has no effect.",
+        )
+        raise typer.Exit(code=2)
+
+    node = _load_skill(skill_id, file=file)
+    if node is None:
+        fail("skill_not_found", reason=f"no SkillNode with id={skill_id}")
+        raise typer.Exit(code=1)
+
+    # Build the ARE corpus / waste set from SQLite when applicable. We
+    # intentionally do this even when --file is used, so a one-off SkillNode
+    # off-disk still gets reflected against the full live index.
+    are_corpus: list[SkillNode] | None = None
+    are_waste = None
+    if not shallow and not no_are:
+        import sqlite3
+
+        from sf3.schema import WasteCorpusEntry
+        from sf3.storage.sqlite_index import SQLiteIndex
+
+        idx = SQLiteIndex()
+        with sqlite3.connect(idx.path) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT payload_json FROM skill_nodes ORDER BY signal_weight DESC"
+            ).fetchall()
+            are_corpus = [SkillNode(**json.loads(r["payload_json"])) for r in rows]
+            try:
+                w_rows = conn.execute(
+                    "SELECT payload_json FROM waste_corpus"
+                ).fetchall()
+                are_waste = [
+                    WasteCorpusEntry(**json.loads(r["payload_json"])) for r in w_rows
+                ]
+            except sqlite3.OperationalError:
+                are_waste = None
+
+    report = LifecycleOrchestrator().reflect(
+        node,
+        shallow=shallow,
+        deep_llm=deep_llm,
+        run_are=not no_are,
+        are_corpus=are_corpus,
+        are_waste=are_waste,
+    )
+
+    # ── Persist node changes (unless rollback fired or --dry-run) ──────
+    if not dry_run and not report.rollback_triggered:
+        _save_skill(node, file=file)
+    elif dry_run:
+        warn("--dry-run set; node changes not persisted.")
+
+    # ── Persist ReflectReport (unless --dry-run) ───────────────────────
+    if not dry_run:
+        report_dir.mkdir(parents=True, exist_ok=True)
+        iso = datetime.utcnow().strftime("%Y%m%dT%H%M%S")
+        out_path = report_dir / f"reflect-{node.id}-{iso}.json"
+        out_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+
+    if as_json:
+        console.print_json(report.model_dump_json())
+        return
+
+    # ── Human summary ──────────────────────────────────────────────────
+    ok(f"reflected [id]{node.id}[/id]")
+    mode_bits = []
+    if report.shallow:
+        mode_bits.append("shallow")
+    if report.deep_llm:
+        mode_bits.append("deep-llm")
+    if report.are_ran:
+        mode_bits.append("are")
+    info(f"mode           : {' + '.join(mode_bits) or 'verify+optimize'}")
+    info(
+        f"score          : {report.before_validation_score:.4f} → "
+        f"{report.after_validation_score:.4f}  (Δ {report.improvement:+.4f})"
+    )
+    info(f"optimize iters : {report.optimize_iterations}")
+    info(f"optimize patches: {len(report.optimize_patches)}")
+    for p in report.optimize_patches[:8]:
+        info(
+            f"  · {p['rule']:32s} field={p['field']:22s} Δ={p['delta_score']:+.4f}"
+        )
+    if len(report.optimize_patches) > 8:
+        info(f"  ... and {len(report.optimize_patches) - 8} more")
+    if report.are_report is not None:
+        ar = report.are_report
+        info(
+            f"ARE            : layer1={ar.layer1_kept} layer2={ar.layer2_kept} "
+            f"layer3={ar.layer3_routed} layer4={ar.layer4_curriculum}  "
+            f"edges +{ar.edges_created}/~{ar.edges_updated}"
+        )
+        if ar.waste_revived_short or ar.waste_revived_long:
+            info(
+                f"waste revivals : short={ar.waste_revived_short} "
+                f"long={ar.waste_revived_long}"
+            )
+    if report.rollback_triggered:
+        warn(f"rollback fired : {report.rollback_reason}")

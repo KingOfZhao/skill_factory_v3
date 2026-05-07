@@ -36,6 +36,7 @@ from sf3.schema.chain_trace import ChainStatus, ChainStep, ChainTrace
 from sf3.schema.collision import CollisionAction, CollisionPriority, CollisionRecord
 from sf3.schema.network_edge import EdgeKind, NetworkEdge
 from sf3.schema.paper import PaperEntry, PaperStatus, PaperVenue
+from sf3.schema.reflect_report import ReflectReport
 from sf3.schema.rvf import RVFFragment, RVFInjectTarget, RVFMemoryType, RVFType
 from sf3.schema.skill_node import (
     NEURAL_REPR_MAX_DIM,
@@ -65,6 +66,7 @@ __all__ = [
     # ARE / harvester / orchestrator
     "NetworkEdge",
     "AREReport",
+    "ReflectReport",
     "CAFConfig",
     "CollisionRecord",
     "PaperEntry",

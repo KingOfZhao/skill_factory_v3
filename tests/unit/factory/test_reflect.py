@@ -1,0 +1,196 @@
+"""Sprint 9 Step 3 — LifecycleOrchestrator.reflect outer loop.
+
+These tests cover the four behavioural axes of `reflect`:
+
+1. **Shallow path** — only `verify` runs; optimize and ARE are skipped.
+2. **Deep + ARE happy path** — verify → optimize(deep) → ARE round; the
+   AREReport is embedded; rollback does not fire when the score holds.
+3. **Rollback** — when the post-pipeline score regresses, the SkillNode
+   is restored from the pre-pipeline JSON snapshot and the report
+   records ``rollback_triggered=True``.
+4. **deep_llm transient env** — the orchestrator sets
+   ``SF3_LLM_REWRITE=1`` for the duration of the call and restores the
+   prior value, regardless of how the call exited.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+import pytest
+
+from sf3.factory import LifecycleOrchestrator
+from sf3.schema import ReflectReport, SkillNode
+from tests.fixtures.mini_skill_nodes import minimal_p0
+
+
+def _node(**over: Any) -> SkillNode:
+    p = minimal_p0()
+    p.update(over)
+    return SkillNode(**p)
+
+
+# ---------------------------------------------------------------------------
+# 1. Shallow path
+# ---------------------------------------------------------------------------
+
+
+def test_reflect_shallow_runs_only_verify(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`shallow=True` short-circuits optimize and ARE entirely.
+
+    We mock both heavy stages and assert they are never called.
+    """
+    n = _node()
+
+    def _fail_optimize(*_a, **_kw):
+        raise AssertionError("optimize must NOT run when shallow=True")
+
+    def _fail_run_are(*_a, **_kw):
+        raise AssertionError("run_are must NOT run when shallow=True")
+
+    monkeypatch.setattr(LifecycleOrchestrator, "optimize", _fail_optimize)
+    monkeypatch.setattr("sf3.caf.are_pipeline.run_are", _fail_run_are)
+
+    report = LifecycleOrchestrator().reflect(n, shallow=True)
+    assert isinstance(report, ReflectReport)
+    assert report.shallow is True
+    assert report.are_ran is False
+    assert report.optimize_iterations == 0
+    assert report.optimize_patches == []
+    assert report.are_report is None
+    assert report.rollback_triggered is False
+
+
+# ---------------------------------------------------------------------------
+# 2. Deep + ARE happy path
+# ---------------------------------------------------------------------------
+
+
+def test_reflect_deep_with_are_embeds_are_report(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Default `reflect` runs verify + optimize(deep) + ARE; the AREReport
+    must be attached to the ReflectReport on a non-regression round."""
+    n = _node()
+
+    report = LifecycleOrchestrator().reflect(n, run_are=True)
+    assert isinstance(report, ReflectReport)
+    assert report.shallow is False
+    assert report.are_ran is True
+    assert report.are_report is not None
+    # Single-node corpus: target must have made it through Layer 1 at least.
+    assert report.are_report.inputs >= 1
+    assert report.rollback_triggered is False
+
+
+def test_reflect_deep_no_are_skips_are_round(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`run_are=False` keeps optimize but skips the ARE stage."""
+    n = _node()
+
+    def _fail_run_are(*_a, **_kw):
+        raise AssertionError("run_are must NOT run when run_are=False")
+
+    monkeypatch.setattr("sf3.caf.are_pipeline.run_are", _fail_run_are)
+
+    report = LifecycleOrchestrator().reflect(n, run_are=False)
+    assert report.are_ran is False
+    assert report.are_report is None
+    assert report.shallow is False
+
+
+# ---------------------------------------------------------------------------
+# 3. Rollback safety net
+# ---------------------------------------------------------------------------
+
+
+def test_reflect_rolls_back_on_score_regression(monkeypatch: pytest.MonkeyPatch) -> None:
+    """If the final verify reports a strictly lower score than the baseline,
+    the orchestrator restores the SkillNode from snapshot and flags it.
+
+    `validate_causality` is `from`-imported into both `lifecycle.py` AND
+    `content_optimizer.py`, so we patch each consumer binding directly —
+    patching the source module would leave the local aliases unchanged.
+    """
+    n = _node()
+    n.validation_score = 0.9
+    pre_snapshot = n.model_dump_json()
+
+    def forced(_payload: dict) -> dict:
+        return {"score": 0.1, "conflict_free": False, "log": "forced regression"}
+
+    monkeypatch.setattr("sf3.factory.lifecycle.validate_causality", forced)
+    monkeypatch.setattr("sf3.factory.content_optimizer.validate_causality", forced)
+
+    # Skip the ARE round so we isolate the verify→optimize→verify path.
+    report = LifecycleOrchestrator().reflect(n, run_are=False)
+
+    assert report.rollback_triggered is True
+    assert report.rollback_reason
+    # Snapshot restoration: validation_score must NOT have changed from
+    # the pre-pipeline baseline.
+    assert n.validation_score == pytest.approx(0.9)
+    assert n.model_dump_json() == pre_snapshot
+    # And the report mirrors the rolled-back score.
+    assert report.before_validation_score == pytest.approx(0.9)
+    assert report.after_validation_score == pytest.approx(0.9)
+
+
+# ---------------------------------------------------------------------------
+# 4. deep_llm env override is transient
+# ---------------------------------------------------------------------------
+
+
+def test_reflect_deep_llm_sets_and_restores_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`deep_llm=True` must set SF3_LLM_REWRITE=1 *during* the optimize call
+    and restore the prior value no matter how the call exits."""
+    monkeypatch.delenv("SF3_LLM_REWRITE", raising=False)
+    seen_env: list[str | None] = []
+
+    real_optimize = LifecycleOrchestrator.optimize
+
+    def _spy_optimize(self, node, *, deep=False):
+        seen_env.append(os.environ.get("SF3_LLM_REWRITE"))
+        return real_optimize(self, node, deep=deep)
+
+    monkeypatch.setattr(LifecycleOrchestrator, "optimize", _spy_optimize)
+
+    n = _node()
+    LifecycleOrchestrator().reflect(n, deep_llm=True, run_are=False)
+
+    assert seen_env == ["1"], (
+        f"during optimize, SF3_LLM_REWRITE should be '1', saw {seen_env}"
+    )
+    # Restored after reflect returns.
+    assert os.environ.get("SF3_LLM_REWRITE") is None
+
+
+def test_reflect_deep_llm_restores_pre_existing_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """If SF3_LLM_REWRITE was already set, reflect must restore that exact
+    value — not unconditionally clear it."""
+    monkeypatch.setenv("SF3_LLM_REWRITE", "yes")
+    n = _node()
+    LifecycleOrchestrator().reflect(n, deep_llm=True, run_are=False)
+    assert os.environ.get("SF3_LLM_REWRITE") == "yes"
+
+
+# ---------------------------------------------------------------------------
+# 5. ReflectReport JSON round-trip
+# ---------------------------------------------------------------------------
+
+
+def test_reflect_report_is_json_serialisable() -> None:
+    """The ReflectReport must round-trip through JSON unchanged so it can
+    be persisted to analysis_runs/reflect_reports/ without surprise."""
+    n = _node()
+    report = LifecycleOrchestrator().reflect(n, run_are=False)
+    raw = report.model_dump_json()
+    parsed = json.loads(raw)
+    assert parsed["skill_id"] == n.id
+    assert parsed["shallow"] is False
+    assert "before_validation_score" in parsed
+    assert "after_validation_score" in parsed
+    assert "rollback_triggered" in parsed
+    # And re-build into the model.
+    rebuilt = ReflectReport.model_validate_json(raw)
+    assert rebuilt.skill_id == report.skill_id
+    assert rebuilt.rollback_triggered == report.rollback_triggered

@@ -61,6 +61,8 @@ storage/index.json
 analysis_runs/are_reports/
 # Sprint 9: per-run R9 dry-run reports
 analysis_runs/r9_dryrun/
+# Sprint 9: per-run sf3 skill reflect reports
+analysis_runs/reflect_reports/
 
 # Secrets
 .env
