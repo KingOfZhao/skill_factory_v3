@@ -94,6 +94,14 @@ class ReflectReport(BaseModel):
     )
     rollback_reason: str = Field(default="", description="Free-form rationale.")
 
+    # Wall-clock — useful for `--all` runs to spot slow nodes (typically R9
+    # HTTP-bound when --deep-llm is set).
+    reflect_duration_ms: float = Field(
+        default=0.0,
+        ge=0.0,
+        description="Wall-clock duration of the reflect round, milliseconds.",
+    )
+
     # Free-form notes useful for ad-hoc analysis (waste revivals attributed
     # to the target node, threshold overrides, etc.).
     notes: list[str] = Field(default_factory=list)

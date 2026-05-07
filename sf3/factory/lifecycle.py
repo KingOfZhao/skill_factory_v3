@@ -133,7 +133,9 @@ class LifecycleOrchestrator:
         the caller is free to persist.
         """
         import os as _os
+        import time as _time
 
+        _t0 = _time.perf_counter()
         before_score = node.validation_score
         snapshot_json = node.model_dump_json()
 
@@ -220,6 +222,8 @@ class LifecycleOrchestrator:
             1 for p in optimize_patches if p["rule"].startswith("R9_")
         )
 
+        elapsed_ms = (_time.perf_counter() - _t0) * 1000.0
+
         return ReflectReport(
             skill_id=node.id,
             shallow=shallow,
@@ -236,4 +240,124 @@ class LifecycleOrchestrator:
             rollback_triggered=rollback_triggered,
             rollback_reason=rollback_reason,
             notes=notes,
+            reflect_duration_ms=round(elapsed_ms, 3),
         )
+
+    # ─── Sprint 9 Step 3.5 — batch reflect (`sf3 skill reflect --all`) ──
+    def reflect_batch(
+        self,
+        corpus: Iterable[SkillNode],
+        *,
+        shallow: bool = False,
+        deep_llm: bool = False,
+        run_are: bool = True,
+        are_waste: Iterable[WasteCorpusEntry] | None = None,
+        limit: int = 0,
+        continue_on_error: bool = True,
+    ) -> dict[str, Any]:
+        """Reflect every SkillNode in ``corpus`` (signal-weight-DESC)
+        sequentially, reusing the per-node :meth:`reflect` and aggregating
+        the reports + errors into a single dict suitable for persisting
+        as ``summary.json`` / rendering as ``summary.md``.
+
+        Semantics
+        ---------
+
+        * **Shared ARE corpus snapshot.** ``corpus`` is materialised once
+          (and ``--limit`` cap applied) at the start of the batch — every
+          per-node ``reflect`` call sees the SAME corpus. This keeps the
+          ARE input deterministic across the batch but means SkillNode
+          mutations from earlier reports are NOT visible to later ones'
+          ARE stage. Re-run the batch to propagate.
+
+        * **Edge store accumulates.** The in-process edge store is reset
+          ONCE at the start of the batch (so ARW from previous unrelated
+          rounds doesn't leak in) and otherwise accumulates throughout.
+          Each per-node ARE call upserts in place, so duplicate edges
+          across reports become deterministic noops.
+
+        * **Errors are caught when ``continue_on_error=True``** (default).
+          The exception type + str are recorded under ``errors`` and the
+          batch keeps going. Set to False to fast-fail on the first node
+          that raises.
+        """
+        import time as _time
+        from datetime import datetime as _dt
+
+        # Late import to avoid the heavy CAF transitive surface unless we
+        # actually batch-reflect with ARE on.
+        from sf3.caf.are_pipeline import reset_edge_store
+
+        materialised = list(corpus)
+        materialised.sort(key=lambda n: (-n.signal_weight, n.id))
+        if limit > 0:
+            materialised = materialised[:limit]
+
+        # We freeze the corpus reference here so every per-node reflect
+        # call gets the exact same list — even though `reflect` may
+        # mutate individual nodes in place.
+        snapshot_for_are = list(materialised)
+        materialised_waste = list(are_waste) if are_waste is not None else None
+
+        if run_are and not shallow:
+            reset_edge_store()
+
+        started_at = _dt.utcnow()
+        t0 = _time.perf_counter()
+
+        reports: list[ReflectReport] = []
+        errors: list[dict[str, str]] = []
+
+        for node in materialised:
+            try:
+                report = self.reflect(
+                    node,
+                    shallow=shallow,
+                    deep_llm=deep_llm,
+                    run_are=run_are,
+                    are_corpus=snapshot_for_are,
+                    are_waste=materialised_waste,
+                )
+                reports.append(report)
+            except Exception as exc:  # noqa: BLE001
+                errors.append(
+                    {
+                        "skill_id": node.id,
+                        "exception_type": type(exc).__name__,
+                        "exception": str(exc),
+                    }
+                )
+                if not continue_on_error:
+                    raise
+
+        finished_at = _dt.utcnow()
+        total_duration_ms = round((_time.perf_counter() - t0) * 1000.0, 3)
+
+        # Aggregates — denormalised so summary.md can render without
+        # walking the embedded reports list.
+        delta_score_total = sum(r.improvement for r in reports)
+        rollback_total = sum(1 for r in reports if r.rollback_triggered)
+        r9_total = sum(r.r9_applied for r in reports)
+        edges_total = sum(r.are_edges_written for r in reports)
+
+        return {
+            "batch_id": started_at.strftime("%Y%m%dT%H%M%S"),
+            "started_at": started_at.isoformat(),
+            "finished_at": finished_at.isoformat(),
+            "total_duration_ms": total_duration_ms,
+            "node_count": len(reports),
+            "limit": limit,
+            "shallow": shallow,
+            "deep_llm": deep_llm,
+            "run_are": run_are,
+            "ordering": "signal_weight_desc",
+            "are_corpus_size": len(snapshot_for_are),
+            "errors": errors,
+            "reports": [r.model_dump(mode="json") for r in reports],
+            "aggregates": {
+                "delta_score_total": round(delta_score_total, 6),
+                "rollback_total": rollback_total,
+                "r9_applied_total": r9_total,
+                "are_edges_written_total": edges_total,
+            },
+        }

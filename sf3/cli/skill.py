@@ -404,7 +404,25 @@ def skill_verify(
 
 @app.command("reflect")
 def skill_reflect(
-    skill_id: str = typer.Argument(..., help="SkillNode id to reflect on."),
+    skill_id: str | None = typer.Argument(
+        None,
+        help="SkillNode id to reflect on. Omit when using --all.",
+    ),
+    all_: bool = typer.Option(
+        False,
+        "--all",
+        help="Reflect every SkillNode in SQLite (ordered by signal_weight DESC).",
+    ),
+    limit: int = typer.Option(
+        0,
+        "--limit",
+        help="Cap the number of nodes processed when --all is set (0 = no cap).",
+    ),
+    continue_on_error: bool = typer.Option(
+        True,
+        "--continue-on-error/--fail-fast",
+        help="When --all is set, swallow per-node exceptions (default) or stop at the first.",
+    ),
     shallow: bool = typer.Option(
         False,
         "--shallow",
@@ -424,7 +442,7 @@ def skill_reflect(
         None,
         "--file",
         "-f",
-        help="Load/save the SkillNode from this JSON file instead of SQLiteIndex.",
+        help="Load/save the SkillNode from this JSON file instead of SQLiteIndex (single-node mode only).",
     ),
     dry_run: bool = typer.Option(
         False,
@@ -438,21 +456,65 @@ def skill_reflect(
         help="Directory to write ReflectReport JSON files into.",
     ),
 ) -> None:
-    """Sprint 9 Step 3 — single-node outer loop.
+    """Sprint 9 Step 3 (single) / Step 3.5 (batch) outer loop.
 
-    Default pipeline = verify + optimize(deep) + ARE round.
-    Use --shallow for verify-only, --no-are to skip the ARE round, or
-    --deep-llm to enable R9 LLM rewrites for this command only.
+    Single-node form (default):
+        sf3 skill reflect <id> [--shallow|--no-are|--deep-llm]
+
+    Batch form:
+        sf3 skill reflect --all [--limit N] [--shallow|--no-are|--deep-llm]
+                                [--continue-on-error/--fail-fast]
+
+    The batch form runs `reflect_batch` over every SkillNode in SQLite
+    (signal_weight DESC), shares the same ARE corpus snapshot across all
+    per-node calls, and writes summary.{md,json} into a
+    `<report-dir>/reflect-batch-<ISO>/` subdirectory along with the
+    per-node JSON reports.
     """
     from sf3.factory import LifecycleOrchestrator
 
+    # ── Argument validation (combinations across single / batch) ───────
     if shallow and deep_llm:
         fail(
             "incompatible_flags",
             reason="--shallow disables optimize, so --deep-llm has no effect.",
         )
         raise typer.Exit(code=2)
+    if all_ and skill_id is not None:
+        fail(
+            "incompatible_flags",
+            reason="Pass either a positional skill_id OR --all, not both.",
+        )
+        raise typer.Exit(code=2)
+    if not all_ and skill_id is None:
+        fail(
+            "missing_argument",
+            reason="Provide a SkillNode id, or pass --all to reflect every node.",
+        )
+        raise typer.Exit(code=2)
+    if all_ and file is not None:
+        fail(
+            "incompatible_flags",
+            reason="--file is not supported with --all; use SQLite-backed corpus.",
+        )
+        raise typer.Exit(code=2)
 
+    # ── Batch path ─────────────────────────────────────────────────────
+    if all_:
+        _skill_reflect_batch(
+            shallow=shallow,
+            no_are=no_are,
+            deep_llm=deep_llm,
+            limit=limit,
+            continue_on_error=continue_on_error,
+            dry_run=dry_run,
+            as_json=as_json,
+            report_dir=report_dir,
+        )
+        return
+
+    # ── Single-node path (Step 3) ──────────────────────────────────────
+    assert skill_id is not None  # guaranteed by validation above
     node = _load_skill(skill_id, file=file)
     if node is None:
         fail("skill_not_found", reason=f"no SkillNode with id={skill_id}")
@@ -548,3 +610,112 @@ def skill_reflect(
             )
     if report.rollback_triggered:
         warn(f"rollback fired : {report.rollback_reason}")
+
+
+def _skill_reflect_batch(
+    *,
+    shallow: bool,
+    no_are: bool,
+    deep_llm: bool,
+    limit: int,
+    continue_on_error: bool,
+    dry_run: bool,
+    as_json: bool,
+    report_dir: Path,
+) -> None:
+    """`sf3 skill reflect --all` body. See ``skill_reflect`` for flag semantics."""
+    import sqlite3
+
+    from sf3.factory import LifecycleOrchestrator
+    from sf3.factory.reflect_summary import render_summary_md
+    from sf3.schema import WasteCorpusEntry
+    from sf3.storage.shard_manager import ShardManager
+    from sf3.storage.sqlite_index import SQLiteIndex
+
+    idx = SQLiteIndex()
+    sm = ShardManager()
+
+    # Load full corpus + waste (single SQLite read, shared across the batch).
+    with sqlite3.connect(idx.path) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT payload_json FROM skill_nodes ORDER BY signal_weight DESC"
+        ).fetchall()
+        nodes = [SkillNode(**json.loads(r["payload_json"])) for r in rows]
+        try:
+            w_rows = conn.execute(
+                "SELECT payload_json FROM waste_corpus"
+            ).fetchall()
+            waste: list[WasteCorpusEntry] | None = [
+                WasteCorpusEntry(**json.loads(r["payload_json"])) for r in w_rows
+            ]
+        except sqlite3.OperationalError:
+            waste = None
+    info(f"corpus loaded: {len(nodes)} SkillNode(s) (limit={limit or 'none'})")
+
+    summary = LifecycleOrchestrator().reflect_batch(
+        nodes,
+        shallow=shallow,
+        deep_llm=deep_llm,
+        run_are=not no_are,
+        are_waste=waste,
+        limit=limit,
+        continue_on_error=continue_on_error,
+    )
+
+    # ── Persist updated nodes (skip rollback victims, skip --dry-run) ──
+    persisted = 0
+    if not dry_run:
+        # `reflect_batch` mutated each SkillNode instance in place — we
+        # look them up by id so we don't depend on the corpus ordering.
+        node_by_id: dict[str, SkillNode] = {n.id: n for n in nodes}
+        for r in summary["reports"]:
+            if r["rollback_triggered"]:
+                continue
+            n = node_by_id.get(r["skill_id"])
+            if n is None:
+                continue
+            idx.upsert(n)
+            sm.write(n)
+            persisted += 1
+        info(f"persisted {persisted} SkillNode(s) to SQLite + shards")
+    else:
+        warn("--dry-run set; node changes not persisted.")
+
+    # ── Persist batch artefacts ────────────────────────────────────────
+    batch_dir = report_dir / f"reflect-batch-{summary['batch_id']}"
+    if not dry_run:
+        batch_dir.mkdir(parents=True, exist_ok=True)
+        # Per-node JSON reports.
+        for r in summary["reports"]:
+            (batch_dir / f"reflect-{r['skill_id']}.json").write_text(
+                json.dumps(r, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        # summary.json keeps the full materialised batch dict.
+        (batch_dir / "summary.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        # summary.md is the human-readable digest.
+        (batch_dir / "summary.md").write_text(
+            render_summary_md(summary), encoding="utf-8"
+        )
+        ok(f"batch artefacts -> {batch_dir}")
+
+    # ── Stdout ─────────────────────────────────────────────────────────
+    if as_json:
+        console.print_json(json.dumps(summary, ensure_ascii=False))
+        return
+
+    agg = summary["aggregates"]
+    ok(f"reflected --all  ({summary['node_count']} nodes)")
+    info(f"duration       : {summary['total_duration_ms'] / 1000:.2f} s")
+    info(
+        f"Σ Δ score      : {agg['delta_score_total']:+.4f}  "
+        f"rollbacks: {agg['rollback_total']}  "
+        f"R9: {agg['r9_applied_total']}  "
+        f"ARE edges: {agg['are_edges_written_total']}"
+    )
+    if summary["errors"]:
+        warn(f"errors: {len(summary['errors'])} (see summary.json)")

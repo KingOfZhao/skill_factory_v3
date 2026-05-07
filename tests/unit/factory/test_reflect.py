@@ -198,7 +198,137 @@ def test_reflect_report_is_json_serialisable() -> None:
     assert "before_validation_score" in parsed
     assert "after_validation_score" in parsed
     assert "rollback_triggered" in parsed
+    assert "reflect_duration_ms" in parsed
+    assert parsed["reflect_duration_ms"] >= 0.0
     # And re-build into the model.
     rebuilt = ReflectReport.model_validate_json(raw)
     assert rebuilt.skill_id == report.skill_id
     assert rebuilt.rollback_triggered == report.rollback_triggered
+
+
+# ===========================================================================
+# Sprint 9 Step 3.5 — `sf3 skill reflect --all` (reflect_batch)
+# ===========================================================================
+
+
+def _multi_corpus(count: int) -> list[SkillNode]:
+    """Build ``count`` SkillNodes with distinct ids + signal_weights."""
+    out: list[SkillNode] = []
+    for i in range(count):
+        p = minimal_p0()
+        p["id"] = f"SK-FIX-MULTI-{i:02d}"
+        p["signal_weight"] = 0.9 - i * 0.05  # 0.9, 0.85, 0.8, ...
+        out.append(SkillNode(**p))
+    return out
+
+
+def test_reflect_batch_happy_path_reports_and_aggregates() -> None:
+    """`reflect_batch` returns one ReflectReport per node + correct aggregates."""
+    nodes = _multi_corpus(3)
+    summary = LifecycleOrchestrator().reflect_batch(nodes, run_are=True)
+
+    assert summary["node_count"] == 3
+    assert len(summary["reports"]) == 3
+    # Reports are ordered by signal_weight DESC (which equals input order here).
+    assert [r["skill_id"] for r in summary["reports"]] == [
+        "SK-FIX-MULTI-00",
+        "SK-FIX-MULTI-01",
+        "SK-FIX-MULTI-02",
+    ]
+    assert summary["ordering"] == "signal_weight_desc"
+    assert summary["are_corpus_size"] == 3
+    # Aggregates reach into the per-node ReflectReport totals.
+    assert summary["aggregates"]["delta_score_total"] == pytest.approx(
+        sum(r["after_validation_score"] - r["before_validation_score"]
+            for r in summary["reports"]),
+        rel=1e-6,
+    )
+    assert summary["aggregates"]["rollback_total"] == sum(
+        1 for r in summary["reports"] if r["rollback_triggered"]
+    )
+    # Wall-clock fields populated.
+    assert summary["total_duration_ms"] >= 0.0
+    for r in summary["reports"]:
+        assert r["reflect_duration_ms"] >= 0.0
+    # Errors list defaults empty on the happy path.
+    assert summary["errors"] == []
+
+
+def test_reflect_batch_limit_caps_corpus_size() -> None:
+    """`--limit N` truncates after the signal_weight DESC sort."""
+    nodes = _multi_corpus(5)
+    summary = LifecycleOrchestrator().reflect_batch(
+        nodes, run_are=False, limit=2
+    )
+    assert summary["limit"] == 2
+    assert summary["node_count"] == 2
+    assert summary["are_corpus_size"] == 2
+    # The two highest signal_weight nodes win (0.9 and 0.85).
+    assert [r["skill_id"] for r in summary["reports"]] == [
+        "SK-FIX-MULTI-00",
+        "SK-FIX-MULTI-01",
+    ]
+
+
+def test_reflect_batch_continue_on_error_swallows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When `continue_on_error=True` (default), a failing node is recorded
+    in `errors` but the batch keeps going."""
+    nodes = _multi_corpus(3)
+
+    real_reflect = LifecycleOrchestrator.reflect
+
+    def _maybe_fail(self, node, **kwargs):
+        if node.id == "SK-FIX-MULTI-01":
+            raise RuntimeError("boom on the second node")
+        return real_reflect(self, node, **kwargs)
+
+    monkeypatch.setattr(LifecycleOrchestrator, "reflect", _maybe_fail)
+
+    summary = LifecycleOrchestrator().reflect_batch(nodes, run_are=False)
+    assert summary["node_count"] == 2  # only successful reports
+    assert {r["skill_id"] for r in summary["reports"]} == {
+        "SK-FIX-MULTI-00",
+        "SK-FIX-MULTI-02",
+    }
+    assert len(summary["errors"]) == 1
+    assert summary["errors"][0] == {
+        "skill_id": "SK-FIX-MULTI-01",
+        "exception_type": "RuntimeError",
+        "exception": "boom on the second node",
+    }
+
+
+def test_reflect_batch_fail_fast_re_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`continue_on_error=False` re-raises the first per-node exception."""
+    nodes = _multi_corpus(3)
+    real_reflect = LifecycleOrchestrator.reflect
+
+    def _always_fail(self, node, **kwargs):
+        if node.id == "SK-FIX-MULTI-01":
+            raise RuntimeError("boom")
+        return real_reflect(self, node, **kwargs)
+
+    monkeypatch.setattr(LifecycleOrchestrator, "reflect", _always_fail)
+    with pytest.raises(RuntimeError, match="boom"):
+        LifecycleOrchestrator().reflect_batch(
+            nodes, run_are=False, continue_on_error=False
+        )
+
+
+def test_render_summary_md_contains_duration_and_caveat() -> None:
+    """The markdown digest must include the duration column + the
+    ARE-corpus-snapshot caveat the user explicitly requested."""
+    from sf3.factory.reflect_summary import render_summary_md
+
+    nodes = _multi_corpus(2)
+    summary = LifecycleOrchestrator().reflect_batch(nodes, run_are=False)
+    md = render_summary_md(summary)
+
+    # Header + table column.
+    assert "duration (ms)" in md, md
+    # User-requested explicit caveat about the snapshot semantics.
+    assert "batch-start snapshot" in md, md
+    # Aggregates section + every per-node row.
+    assert "Aggregates" in md
+    for r in summary["reports"]:
+        assert r["skill_id"] in md
