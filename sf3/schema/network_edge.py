@@ -1,0 +1,38 @@
+"""NetworkEdge — directed edge in the SkillGraph.
+
+Plan §4: skill→skill edges form the SkillGraph used by PageRank centrality
+(`SkillNode.domain_centrality`, paper: skill_graph) and the collision engine
+(paper: subgraph_collision).
+
+Sprint 1 ships only the data-class. SkillGraph construction lives in
+`factory/skill_graph_build.py` (Sprint 3) and `collision/engine.py` (Sprint 6).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+EdgeKind = Literal[
+    "depends_on",       # SkillNode A requires SkillNode B
+    "extends",          # A is a refinement of B
+    "conflicts_with",   # A and B's symbolic_logic.post diverge
+    "collides_with",    # A and B share collision_candidates
+    "rewrites",         # A surgically rewrote B (paper: surgical_rewrite)
+]
+
+
+class NetworkEdge(BaseModel):
+    edge_id: str = Field(..., min_length=1)
+    source_id: str = Field(..., description="Source SkillNode id.")
+    target_id: str = Field(..., description="Target SkillNode id.")
+    kind: EdgeKind = Field(..., description="Edge kind.")
+    weight: float = Field(default=1.0, ge=0.0, le=1.0)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+    }
