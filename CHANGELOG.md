@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+
+- **Sprint 9 — self-reflection loop** (complete, 2026-05-07):
+  - `sf3.caf.are_pipeline.run_are` closed-loop ARE round with
+    attention-residual-weight upserts and metaphor RVF revival.
+  - R9 LLM rewrite rules (`R9_llm_rewrite_content`,
+    `R9_llm_rewrite_pre_post`) env-gated by `SF3_LLM_REWRITE=1`, with
+    a hard sanitise gate rejecting pre/post key drops and a
+    once-per-optimize cap guarding against runaway network calls.
+  - `sf3.schema.ReflectReport` + `LifecycleOrchestrator.reflect` /
+    `reflect_batch` — snapshot-based rollback, `rollback_triggered` /
+    `are_edges_written` / `r9_applied` / `reflect_duration_ms`
+    convenience fields, shared ARE corpus snapshot across the batch.
+  - `sf3 skill reflect <id>` / `sf3 skill reflect --all` with
+    `--shallow|--no-are|--deep-llm|--limit|--order
+     {signal,score}_{asc,desc}|--continue-on-error` flags.
+  - `sf3.factory.meta_skill` + `sf3 skill register-meta` —
+    self-registration of the `SK-SF3-META` meta-skill
+    (`domain=meta/self`, `kind=orchestrator`, boolean-only
+    `pre`/`post` by design). Verified 0.91 on the live verifier.
+  - End-to-end smoke scripts and live-run logs under
+    `analysis_runs/` (`reflect_smoke_28a57450.{py,_log.md}`,
+    `reflect_all_first_run_summary.md`,
+    `reflect_all_deep_llm_{log,weakest3_summary}.md`,
+    `step4_meta_skill_log.md`, `sprint9_summary.md`,
+    `sprint10_scope_draft.md`).
+
 - `.github/dependabot.yml` — weekly batched upgrades for `pip` + `github-actions`,
   with grouped LLM / compute / dev-tooling lanes and a `pydantic` major-bump guard.
 - `.github/CODEOWNERS` — automatic review-routing per `sf3/` sub-package.
