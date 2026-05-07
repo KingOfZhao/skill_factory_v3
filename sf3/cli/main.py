@@ -28,6 +28,9 @@ import typer
 
 from sf3 import __version__
 from sf3.cli import (
+    are as are_cli,
+)
+from sf3.cli import (
     bench as bench_cli,
 )
 from sf3.cli import (
@@ -82,6 +85,7 @@ app = typer.Typer(
 app.add_typer(skill_cli.app, name="skill", help="Skill lifecycle: new / check / opt / verify.")
 app.add_typer(paper_cli.app, name="paper", help="Paper harvest: arxiv → SkillNode (Sprint 2).")
 app.add_typer(caf_cli.app, name="caf", help="Corpus Attention Filter inspection (Sprint 4).")
+app.add_typer(are_cli.app, name="are", help="Attention-Residual-Engine round (Sprint 9).")
 app.add_typer(rvf_cli.app, name="rvf", help="Residual Valid Fragment ops (Sprint 5).")
 app.add_typer(collide_cli.app, name="collide", help="Collision engine ops (Sprint 6).")
 app.add_typer(nas_cli.app, name="nas", help="NAS push / pull / status / test (Sprint 2 / 7).")

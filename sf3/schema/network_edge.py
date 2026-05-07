@@ -30,6 +30,16 @@ class NetworkEdge(BaseModel):
     target_id: str = Field(..., description="Target SkillNode id.")
     kind: EdgeKind = Field(..., description="Edge kind.")
     weight: float = Field(default=1.0, ge=0.0, le=1.0)
+    attention_residual_weight: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "ARE-injected weight from the CAF 4-layer pipeline "
+            "(MoSA × SeerAttention × SpargeAttn × SPCNet). Updated each "
+            "ARE round; 0.0 means edge has not yet been visited."
+        ),
+    )
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
     model_config = {

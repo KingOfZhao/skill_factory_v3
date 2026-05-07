@@ -23,11 +23,13 @@ Public surface
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import datetime
 
 from pydantic import ValidationError
 
+from sf3.schema.are_report import AREReport
 from sf3.schema.audit import AuditEvidence
 from sf3.schema.caf_config import CAFConfig
 from sf3.schema.chain_trace import ChainStatus, ChainStep, ChainTrace
@@ -62,6 +64,7 @@ __all__ = [
     "WasteCorpusEntry",
     # ARE / harvester / orchestrator
     "NetworkEdge",
+    "AREReport",
     "CAFConfig",
     "CollisionRecord",
     "PaperEntry",
@@ -115,9 +118,9 @@ def validate_or_waste(raw: dict) -> ValidationOutcome:
     can walk the subtree.
     """
     try:
-        return SkillNode(**raw)
+        outcome: ValidationOutcome = SkillNode(**raw)
     except ValidationError as exc:
-        return WasteCorpusEntry(
+        outcome = WasteCorpusEntry(
             waste_id=f"WASTE-{uuid.uuid4().hex[:8].upper()}",
             origin_skill_id=str(raw.get("id", "anonymous")),
             failure_reason=_truncate(str(exc), limit=2000),
@@ -125,6 +128,28 @@ def validate_or_waste(raw: dict) -> ValidationOutcome:
             status="pending_rvf",
             created_at=datetime.utcnow(),
         )
+    _maybe_run_are_hook(outcome)
+    return outcome
+
+
+def _maybe_run_are_hook(outcome: ValidationOutcome) -> None:
+    """env-gated auto-ARE: SF3_ARE_AUTO_RUN=1 → feed outcome to ARE round.
+
+    Lazy-imports ``sf3.caf.are_pipeline`` to avoid the schema → caf circular
+    dependency at module load time. Errors inside the hook are swallowed so a
+    broken ARE never blocks the validation gate.
+    """
+    if os.environ.get("SF3_ARE_AUTO_RUN") != "1":
+        return
+    try:
+        from sf3.caf.are_pipeline import run_are
+
+        if isinstance(outcome, SkillNode):
+            run_are([outcome])
+        else:
+            run_are([], waste=[outcome])
+    except Exception:  # noqa: BLE001 — hook must not break validation
+        return
 
 
 def _truncate(text: str, *, limit: int) -> str:
