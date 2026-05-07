@@ -4,11 +4,12 @@
 > Single binary (`sf3`), single Pydantic SkillNode schema, vertical integration:
 > *paper harvest → neuro-symbolic skill generation → 4-layer attention residual filter → collision emergence → NAS persistence.*
 
-[![tests](https://img.shields.io/badge/tests-219%20%E2%9C%93-success)](#testing)
-[![python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
+[![CI](https://github.com/KingOfZhao/skill_factory_v3/actions/workflows/test.yml/badge.svg)](https://github.com/KingOfZhao/skill_factory_v3/actions/workflows/test.yml)
+[![release](https://img.shields.io/github/v/release/KingOfZhao/skill_factory_v3?include_prereleases)](https://github.com/KingOfZhao/skill_factory_v3/releases)
+[![python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](https://www.python.org/)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![papers](https://img.shields.io/badge/papers-20%20%E2%9C%93-purple)](sf3/papers/)
-[![sprints](https://img.shields.io/badge/sprints-8%2F8%20done-success)](#sprint-roadmap)
+[![sprints](https://img.shields.io/badge/sprints-8%2F8%20done-success)](#sprint-roadmap-16-weeks-of-plan)
 
 A **theory-driven**, **vertically integrated** skill factory that turns research papers and natural-language prompts into validated, queryable, conflict-free `SkillNode`s — with first-class support for residual fragment recovery, collision-based emergence detection, and DEAN-style life-cycle management. Implements 20 algorithms 1-to-1 from recent NeurIPS / ICML / arxiv papers.
 
