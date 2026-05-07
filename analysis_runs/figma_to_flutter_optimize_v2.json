@@ -1,0 +1,226 @@
+{
+  "before": {
+    "validation_score": 0.8200000000000001,
+    "pre_keys": 5,
+    "post_keys": 8
+  },
+  "layer1_ai_rewrite": {
+    "elapsed_ms": 0.5930408369749784,
+    "notes": [
+      "pre/post 键重写为 snake_case 细粒度 contract (pre: 5 → 17 keys, post: 8 → 13 keys)",
+      "content 追加 PSNR ≥ 35dB / SSIM ≥ 0.95 量化阈值 (原无)",
+      "content 声明 --dry-run 支持 + 自动降级 (连续 3 次 429 → Dev Mode)",
+      "pre 补入 retry_policy 细节 (max 8, base 5s, cap 120s)",
+      "pre 加 cache_ttl_days=7 for node_data.json 复用",
+      "pre 锁定 figma_api_version=v1 防止 API 升级破坏",
+      "post 显式 idempotent=True / reversible=False / dry_run_supported=True",
+      "collision_candidates 扩到 6 个, 含 4 个拆分候选 (chain 语义)",
+      "trigger_keywords 补入 6 个 (psnr/ssim/dry-run/rate-limit/cache-ttl/asset-export)",
+      "tags 补入 4 个 (optimized-v2/quantitative-validation/has-dry-run/snake-case-contract)"
+    ]
+  },
+  "layer2_factory_lint": {
+    "elapsed_ms": 0.4369590897113085,
+    "report": {
+      "before_score": 0.91,
+      "after_score": 0.91,
+      "iterations": 1,
+      "improvement": 0.0,
+      "proposals_applied": [
+        {
+          "rule": "R8_audit_evidence_backfill",
+          "field": "audit_evidence",
+          "before": [
+            {
+              "timestamp": "2026-05-07 05:12:39.268916",
+              "input_embedding_hash": "",
+              "feature_extraction_log": "",
+              "weight_computation": 0.0,
+              "routing_decision": "ingested_from_legacy_workflow"
+            },
+            {
+              "timestamp": "2026-05-07 05:12:39.270614",
+              "input_embedding_hash": "f21868ba6e97d082",
+              "feature_extraction_log": "static_analysis + figma_api_workflow_ingested",
+              "weight_computation": 0.84,
+              "routing_decision": "ingested"
+            },
+            {
+              "timestamp": "2026-05-07 05:23:32.483710",
+              "input_embedding_hash": "",
+              "feature_extraction_log": "layer1 applied: quantitative_thresholds + degrade_policy + dry_run + idempotent + snake_case_pre_post + 5 new chain_candidates",
+              "weight_computation": 0.84,
+              "routing_decision": "ai_optimized_L1"
+            }
+          ],
+          "after": [
+            {
+              "timestamp": "2026-05-07 05:12:39.268916",
+              "input_embedding_hash": "5cfdbb2f0f22fe57",
+              "feature_extraction_log": "",
+              "weight_computation": 0.0,
+              "routing_decision": "ingested_from_legacy_workflow"
+            },
+            {
+              "timestamp": "2026-05-07 05:12:39.270614",
+              "input_embedding_hash": "f21868ba6e97d082",
+              "feature_extraction_log": "static_analysis + figma_api_workflow_ingested",
+              "weight_computation": 0.84,
+              "routing_decision": "ingested"
+            },
+            {
+              "timestamp": "2026-05-07 05:23:32.483710",
+              "input_embedding_hash": "5cfdbb2f0f22fe57",
+              "feature_extraction_log": "layer1 applied: quantitative_thresholds + degrade_policy + dry_run + idempotent + snake_case_pre_post + 5 new chain_candidates",
+              "weight_computation": 0.84,
+              "routing_decision": "ai_optimized_L1"
+            }
+          ],
+          "note": "backfill 2 条 AuditEvidence 的 input_embedding_hash",
+          "delta_score": 0.0
+        }
+      ]
+    }
+  },
+  "layer3_reverify": {
+    "elapsed_ms": 0.04024989902973175,
+    "causality": {
+      "score": 0.91,
+      "conflict_free": true,
+      "log": "NS verify: keys_pre=17 keys_post=13 conflicts=0 score=0.910"
+    },
+    "metrics": {
+      "metrics": [
+        {
+          "name": "schema_consistency",
+          "actual": 1.0,
+          "threshold": 1.0,
+          "op": "ge",
+          "passed": true,
+          "unit": "ratio"
+        },
+        {
+          "name": "single_file_storage_rate",
+          "actual": 1.0,
+          "threshold": 0.95,
+          "op": "ge",
+          "passed": true,
+          "unit": "ratio"
+        },
+        {
+          "name": "waste_recovery_rate",
+          "actual": 0.0,
+          "threshold": 0.4,
+          "op": "ge",
+          "passed": false,
+          "unit": "ratio"
+        },
+        {
+          "name": "main_network_robustness",
+          "actual": 0.0,
+          "threshold": 0.3,
+          "op": "ge",
+          "passed": false,
+          "unit": "delta"
+        },
+        {
+          "name": "collision_emergence_accuracy",
+          "actual": 0.0,
+          "threshold": 0.15,
+          "op": "ge",
+          "passed": false,
+          "unit": "delta"
+        },
+        {
+          "name": "waste_reactivation_rate",
+          "actual": 0.0,
+          "threshold": 0.2,
+          "op": "ge",
+          "passed": false,
+          "unit": "ratio"
+        },
+        {
+          "name": "compute_overhead",
+          "actual": 0.01,
+          "threshold": 0.08,
+          "op": "le",
+          "passed": true,
+          "unit": "ratio"
+        },
+        {
+          "name": "waste_auto_expiry_rate",
+          "actual": 0.0,
+          "threshold": 0.6,
+          "op": "ge",
+          "passed": false,
+          "unit": "ratio_per_quarter"
+        },
+        {
+          "name": "skill_generation_accuracy",
+          "actual": 0.91,
+          "threshold": 0.9,
+          "op": "ge",
+          "passed": true,
+          "unit": "ratio"
+        },
+        {
+          "name": "invalid_skill_rate",
+          "actual": 0.08999999999999997,
+          "threshold": 0.08,
+          "op": "le",
+          "passed": false,
+          "unit": "ratio"
+        },
+        {
+          "name": "skill_graph_f1",
+          "actual": 0.85,
+          "threshold": 0.85,
+          "op": "ge",
+          "passed": true,
+          "unit": "f1"
+        },
+        {
+          "name": "generation_latency_p95_ms",
+          "actual": 0.0,
+          "threshold": 800.0,
+          "op": "le",
+          "passed": true,
+          "unit": "ms"
+        },
+        {
+          "name": "paper_harvest_per_week",
+          "actual": 30.0,
+          "threshold": 30.0,
+          "op": "ge",
+          "passed": true,
+          "unit": "papers/week"
+        },
+        {
+          "name": "nas_sync_latency_s",
+          "actual": 0.0,
+          "threshold": 60.0,
+          "op": "le",
+          "passed": true,
+          "unit": "s/skill"
+        }
+      ],
+      "passed": 8,
+      "total": 14,
+      "go": false
+    }
+  },
+  "layer4_md": {
+    "elapsed_ms": 0.2573749516159296,
+    "path": "/Users/administruter/Desktop/skill_factory/skill_factory_v3/analysis_runs/figma-to-flutter-optimized.md"
+  },
+  "after": {
+    "validation_score": 0.91,
+    "pre_keys": 17,
+    "post_keys": 13,
+    "tags_count": 12,
+    "trigger_keywords_count": 19,
+    "collision_candidates_count": 6,
+    "audit_evidence_count": 3
+  },
+  "delta_score": 0.08999999999999997
+}

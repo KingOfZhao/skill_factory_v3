@@ -1,0 +1,217 @@
+{
+  "elapsed_ms": 0.48745819367468357,
+  "before": {
+    "id": "SK-FIGMA-FLUTTER-A245B5",
+    "validation_score": 0.8200000000000001,
+    "signal_weight": 0.84,
+    "description": "Source: ~/Desktop/flutterProject/qingfenggame/.windsurf/workflows/figma-to-flutter.md — 192 行 6-step + 3 附录, 含 Figma API rate-limit 重试 + 资源命名规范 + SwiftUI→Flutter 转换表 + 截图像素对比验证.",
+    "description_len": 177,
+    "trigger_keywords": [
+      "figma",
+      "flutter",
+      "pixel-perfect",
+      "design-token",
+      "screenutil",
+      "svg-export",
+      "rest-api",
+      "fetcher",
+      "qingfeng",
+      "ios-to-flutter"
+    ],
+    "tags": [
+      "flutter",
+      "figma",
+      "ui-layer",
+      "codegen",
+      "ingested",
+      "workflow",
+      "windsurf",
+      "qingfenggame"
+    ],
+    "collision_candidates": [
+      "SK-FIGMA-IMAGE-TO-SPEC",
+      "SK-EXTRACT-FROM-FIGMA"
+    ],
+    "content_has_quant_marker": false,
+    "verification_log": "NS verify: keys_pre=5 keys_post=8 conflicts=0 score=0.820",
+    "pre_keys": [
+      "figma_url",
+      "figma_token_at",
+      "python3",
+      "flutter_sdk",
+      "deps"
+    ],
+    "post_keys": [
+      "node_data_json",
+      "screenshot_2x_png",
+      "ios_pseudo_swift",
+      "flutter_hints_json",
+      "svg_icons_dir",
+      "png_3x_assets_dir",
+      "design_tokens_dart",
+      "screenshot_pixel_diff_passed"
+    ]
+  },
+  "after": {
+    "id": "SK-FIGMA-FLUTTER-A245B5",
+    "validation_score": 0.8200000000000001,
+    "signal_weight": 1.0,
+    "description": "Source: ~/Desktop/flutterProject/qingfenggame/.windsurf/workflows/figma-to-flutter.md — 192 行 6-step + 3 附录, 含 Figma API rate-limit 重试 + 资源命名规范 + SwiftUI→Flutter 转换表 + 截图像素对比验证.",
+    "description_len": 177,
+    "trigger_keywords": [
+      "design-token",
+      "fetcher",
+      "figma",
+      "flutter",
+      "ios-to-flutter",
+      "pixel-perfect",
+      "qingfeng",
+      "rest-api",
+      "screenutil",
+      "svg-export"
+    ],
+    "tags": [
+      "codegen",
+      "figma",
+      "flutter",
+      "ingested",
+      "qingfenggame",
+      "ui-layer",
+      "windsurf",
+      "workflow"
+    ],
+    "collision_candidates": [
+      "SK-FIGMA-IMAGE-TO-SPEC",
+      "SK-EXTRACT-FROM-FIGMA"
+    ],
+    "content_has_quant_marker": true,
+    "verification_log": "content_optimizer: 4 patches applied; score 0.820 → 0.820",
+    "pre_keys": [
+      "figma_url",
+      "figma_token_at",
+      "python3",
+      "flutter_sdk",
+      "deps"
+    ],
+    "post_keys": [
+      "node_data_json",
+      "screenshot_2x_png",
+      "ios_pseudo_swift",
+      "flutter_hints_json",
+      "svg_icons_dir",
+      "png_3x_assets_dir",
+      "design_tokens_dart",
+      "screenshot_pixel_diff_passed"
+    ]
+  },
+  "optimizer": {
+    "before_score": 0.8200000000000001,
+    "after_score": 0.8200000000000001,
+    "iterations": 4,
+    "improvement": 0.0,
+    "proposals_applied": [
+      {
+        "rule": "R4_dedupe_keywords",
+        "field": "trigger_keywords",
+        "before": [
+          "figma",
+          "flutter",
+          "pixel-perfect",
+          "design-token",
+          "screenutil",
+          "svg-export",
+          "rest-api",
+          "fetcher",
+          "qingfeng",
+          "ios-to-flutter"
+        ],
+        "after": [
+          "design-token",
+          "fetcher",
+          "figma",
+          "flutter",
+          "ios-to-flutter",
+          "pixel-perfect",
+          "qingfeng",
+          "rest-api",
+          "screenutil",
+          "svg-export"
+        ],
+        "note": "小写归一 + 去重 + 排序",
+        "delta_score": 0.0
+      },
+      {
+        "rule": "R4_dedupe_tags",
+        "field": "tags",
+        "before": [
+          "flutter",
+          "figma",
+          "ui-layer",
+          "codegen",
+          "ingested",
+          "workflow",
+          "windsurf",
+          "qingfenggame"
+        ],
+        "after": [
+          "codegen",
+          "figma",
+          "flutter",
+          "ingested",
+          "qingfenggame",
+          "ui-layer",
+          "windsurf",
+          "workflow"
+        ],
+        "note": "小写归一 + 去重 + 排序",
+        "delta_score": 0.0
+      },
+      {
+        "rule": "R2_add_quantitative_hint",
+        "field": "content",
+        "before": "Figma 设计稿像素级还原为 Flutter 代码 — 通过 Figma REST API 拉取节点数据 + 导出真实资源 (SVG/3x PNG) + 提取设计 Token, 生成 screenutil 适配的 Flutter 代码, 并通过模拟器截图与 Figma 截图逐像素对比验证.",
+        "after": "Figma 设计稿像素级还原为 Flutter 代码 — 通过 Figma REST API 拉取节点数据 + 导出真实资源 (SVG/3x PNG) + 提取设计 Token, 生成 screenutil 适配的 Flutter 代码, 并通过模拟器截图与 Figma 截图逐像素对比验证 [integration-note: 建议补充量化成功阈值 (如 PSNR ≥ 35dB / SSIM ≥ 0.95 / 延迟 ≤ 800ms)]",
+        "note": "content 中未检测到量化阈值关键词 → 追加 integration-note",
+        "delta_score": 0.0
+      },
+      {
+        "rule": "R8_audit_evidence_backfill",
+        "field": "audit_evidence",
+        "before": [
+          {
+            "timestamp": "2026-05-07 05:12:39.268916",
+            "input_embedding_hash": "",
+            "feature_extraction_log": "",
+            "weight_computation": 0.0,
+            "routing_decision": "ingested_from_legacy_workflow"
+          },
+          {
+            "timestamp": "2026-05-07 05:12:39.270614",
+            "input_embedding_hash": "f21868ba6e97d082",
+            "feature_extraction_log": "static_analysis + figma_api_workflow_ingested",
+            "weight_computation": 0.84,
+            "routing_decision": "ingested"
+          }
+        ],
+        "after": [
+          {
+            "timestamp": "2026-05-07 05:12:39.268916",
+            "input_embedding_hash": "f21868ba6e97d082",
+            "feature_extraction_log": "",
+            "weight_computation": 0.0,
+            "routing_decision": "ingested_from_legacy_workflow"
+          },
+          {
+            "timestamp": "2026-05-07 05:12:39.270614",
+            "input_embedding_hash": "f21868ba6e97d082",
+            "feature_extraction_log": "static_analysis + figma_api_workflow_ingested",
+            "weight_computation": 0.84,
+            "routing_decision": "ingested"
+          }
+        ],
+        "note": "backfill 1 条 AuditEvidence 的 input_embedding_hash",
+        "delta_score": 0.0
+      }
+    ]
+  }
+}

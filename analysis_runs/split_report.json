@@ -1,0 +1,122 @@
+{
+  "started_at": "2026-05-07T05:37:06.316111",
+  "elapsed_ms": 5.995250074192882,
+  "atom_count": 4,
+  "average_validation_score": 0.9050000000000001,
+  "average_pre_keys": 7.75,
+  "average_post_keys": 6.5,
+  "atoms": [
+    {
+      "id": "SK-FIGMA-URL-PARSER",
+      "deps": [],
+      "elapsed_ms": 3.018708899617195,
+      "verify": {
+        "score": 0.91,
+        "conflict_free": true,
+        "log": "NS verify: keys_pre=5 keys_post=6 conflicts=0 score=0.910"
+      },
+      "before_score": 0.91,
+      "after_score": 0.91,
+      "delta_score": 0.0,
+      "before_signal": 0.7,
+      "after_signal": 0.7,
+      "opt_patches": 4,
+      "pre_keys": 5,
+      "post_keys": 6,
+      "json_path": "analysis_runs/atoms/sk-figma-url-parser.skill.json",
+      "md_path": "analysis_runs/atoms/sk-figma-url-parser.md"
+    },
+    {
+      "id": "SK-FIGMA-ASSET-EXPORTER",
+      "deps": [
+        "SK-FIGMA-URL-PARSER"
+      ],
+      "elapsed_ms": 0.7827079389244318,
+      "verify": {
+        "score": 0.8900000000000001,
+        "conflict_free": true,
+        "log": "NS verify: keys_pre=11 keys_post=8 conflicts=0 score=0.890"
+      },
+      "before_score": 0.8900000000000001,
+      "after_score": 0.8900000000000001,
+      "delta_score": 0.0,
+      "before_signal": 0.7,
+      "after_signal": 0.7,
+      "opt_patches": 4,
+      "pre_keys": 11,
+      "post_keys": 8,
+      "json_path": "analysis_runs/atoms/sk-figma-asset-exporter.skill.json",
+      "md_path": "analysis_runs/atoms/sk-figma-asset-exporter.md"
+    },
+    {
+      "id": "SK-SWIFTUI-TO-FLUTTER-XLATE",
+      "deps": [
+        "SK-FIGMA-ASSET-EXPORTER"
+      ],
+      "elapsed_ms": 0.8109582122415304,
+      "verify": {
+        "score": 0.91,
+        "conflict_free": true,
+        "log": "NS verify: keys_pre=8 keys_post=6 conflicts=0 score=0.910"
+      },
+      "before_score": 0.91,
+      "after_score": 0.91,
+      "delta_score": 0.0,
+      "before_signal": 0.7,
+      "after_signal": 0.7,
+      "opt_patches": 4,
+      "pre_keys": 8,
+      "post_keys": 6,
+      "json_path": "analysis_runs/atoms/sk-swiftui-to-flutter-xlate.skill.json",
+      "md_path": "analysis_runs/atoms/sk-swiftui-to-flutter-xlate.md"
+    },
+    {
+      "id": "SK-PIXEL-DIFF-VALIDATOR",
+      "deps": [
+        "SK-SWIFTUI-TO-FLUTTER-XLATE"
+      ],
+      "elapsed_ms": 0.8556249085813761,
+      "verify": {
+        "score": 0.91,
+        "conflict_free": true,
+        "log": "NS verify: keys_pre=7 keys_post=6 conflicts=0 score=0.910"
+      },
+      "before_score": 0.91,
+      "after_score": 0.91,
+      "delta_score": 0.0,
+      "before_signal": 0.7,
+      "after_signal": 0.7,
+      "opt_patches": 3,
+      "pre_keys": 7,
+      "post_keys": 6,
+      "json_path": "analysis_runs/atoms/sk-pixel-diff-validator.skill.json",
+      "md_path": "analysis_runs/atoms/sk-pixel-diff-validator.md"
+    }
+  ],
+  "chain_collisions": [
+    {
+      "skill_a": "SK-FIGMA-ASSET-EXPORTER",
+      "skill_b": "SK-FIGMA-URL-PARSER",
+      "overlap": 0.0,
+      "conflict": 0.5,
+      "action": "reject",
+      "priority": "medium"
+    },
+    {
+      "skill_a": "SK-SWIFTUI-TO-FLUTTER-XLATE",
+      "skill_b": "SK-FIGMA-ASSET-EXPORTER",
+      "overlap": 0.0,
+      "conflict": 0.5,
+      "action": "reject",
+      "priority": "medium"
+    },
+    {
+      "skill_a": "SK-PIXEL-DIFF-VALIDATOR",
+      "skill_b": "SK-SWIFTUI-TO-FLUTTER-XLATE",
+      "overlap": 0.0,
+      "conflict": 0.5,
+      "action": "reject",
+      "priority": "medium"
+    }
+  ]
+}
