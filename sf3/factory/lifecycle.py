@@ -51,14 +51,25 @@ class LifecycleOrchestrator:
           *not* persisted into the schema so that SQLiteIndex.upsert / shard
           writes stay unchanged.
         """
-        from sf3.factory.content_optimizer import ContentOptimizer
+        import os
+
+        from sf3.factory.content_optimizer import (
+            DEFAULT_RULES,
+            LLM_REWRITE_RULES,
+            ContentOptimizer,
+        )
 
         # Plan §4.2 P1: boost_factor 1.0 → 1.5 after 3 consecutive passes.
         new_signal = min(1.0, node.signal_weight * node.boost_factor)
         node.signal_weight = new_signal
 
         if deep:
-            report = ContentOptimizer().optimize(node)
+            # Sprint 9 Step 2.3 — env-gated R9 LLM rewrite. Off by default so
+            # the deterministic R1-R8 hill-climb stays the well-trodden path.
+            rules = DEFAULT_RULES
+            if os.environ.get("SF3_LLM_REWRITE", "").strip() in ("1", "true", "yes"):
+                rules = DEFAULT_RULES + LLM_REWRITE_RULES
+            report = ContentOptimizer(rules=rules).optimize(node)
             node.__dict__["last_optimization_report"] = report
         return node
 

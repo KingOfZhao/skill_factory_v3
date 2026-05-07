@@ -281,6 +281,14 @@ def skill_opt(
         "--deep",
         help="Run the content-level ContentOptimizer (v3.2). Default: signal-only.",
     ),
+    deep_llm: bool = typer.Option(
+        False,
+        "--deep-llm",
+        help=(
+            "Sprint 9 Step 2: implies --deep AND enables R9 LLM rewrites "
+            "for this command (sets SF3_LLM_REWRITE=1 transiently)."
+        ),
+    ),
     file: Path | None = typer.Option(
         None,
         "--file",
@@ -310,7 +318,22 @@ def skill_opt(
 
     before_signal = node.signal_weight
     before_score = node.validation_score
-    LifecycleOrchestrator().optimize(node, deep=deep)
+
+    # --deep-llm is sugar for "--deep AND enable R9 for this run only".
+    effective_deep = deep or deep_llm
+    import os as _os
+    prev_env = _os.environ.get("SF3_LLM_REWRITE")
+    if deep_llm:
+        _os.environ["SF3_LLM_REWRITE"] = "1"
+    try:
+        LifecycleOrchestrator().optimize(node, deep=effective_deep)
+    finally:
+        # Restore the env exactly as we found it.
+        if deep_llm:
+            if prev_env is None:
+                _os.environ.pop("SF3_LLM_REWRITE", None)
+            else:
+                _os.environ["SF3_LLM_REWRITE"] = prev_env
     report = node.__dict__.pop("last_optimization_report", None)
 
     if as_json:
@@ -318,7 +341,8 @@ def skill_opt(
             "id": node.id,
             "signal_weight": {"before": before_signal, "after": node.signal_weight},
             "validation_score": {"before": before_score, "after": node.validation_score},
-            "deep": deep,
+            "deep": effective_deep,
+            "deep_llm": deep_llm,
             "patches": [
                 {
                     "rule": p.rule,

@@ -59,6 +59,8 @@ shard-*.b.json
 storage/index.json
 # Sprint 9: per-run ARE round reports
 analysis_runs/are_reports/
+# Sprint 9: per-run R9 dry-run reports
+analysis_runs/r9_dryrun/
 
 # Secrets
 .env

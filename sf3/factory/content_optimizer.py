@@ -234,6 +234,54 @@ def rule_audit_evidence_backfill_hash(node: SkillNode) -> list[PatchProposal]:
     ]
 
 
+def rule_llm_rewrite_content(node: SkillNode) -> list[PatchProposal]:
+    """R9 — ask the active LLM provider to rewrite ``node.content``.
+
+    No-op when ``SF3_LLM_REWRITE`` is unset or the provider call fails. The
+    optimizer's hill-climb safety net rolls the patch back if the rewrite
+    regresses the causal score.
+    """
+    from sf3.factory.llm_rewriter import propose_content_rewrite
+
+    rewritten = propose_content_rewrite(node)
+    if rewritten is None:
+        return []
+    return [
+        PatchProposal(
+            rule="R9_llm_rewrite_content",
+            field="content",
+            before=node.content,
+            after=rewritten,
+            note="DeepSeek-V4 rewrite (sanitised; outer hill-climb gates regression)",
+        )
+    ]
+
+
+def rule_llm_rewrite_pre_post(node: SkillNode) -> list[PatchProposal]:
+    """R9 — ask the active LLM provider to tighten ``symbolic_logic.pre/.post``.
+
+    Same env / fallback semantics as :func:`rule_llm_rewrite_content`.
+    """
+    from sf3.factory.llm_rewriter import propose_pre_post_rewrite
+
+    result = propose_pre_post_rewrite(node)
+    if result is None:
+        return []
+    new_pre, new_post = result
+    return [
+        PatchProposal(
+            rule="R9_llm_rewrite_pre_post",
+            field="symbolic_logic",
+            before={
+                "pre": dict(node.symbolic_logic.pre),
+                "post": dict(node.symbolic_logic.post),
+            },
+            after={"pre": new_pre, "post": new_post},
+            note="DeepSeek-V4 tighten (sanitised; outer hill-climb gates regression)",
+        )
+    ]
+
+
 DEFAULT_RULES: tuple[RuleFn, ...] = (
     rule_deduplicate_keywords,
     rule_description_from_content,
@@ -241,6 +289,15 @@ DEFAULT_RULES: tuple[RuleFn, ...] = (
     rule_pre_post_snake_case,
     rule_quantitative_marker_in_content,
     rule_audit_evidence_backfill_hash,
+)
+
+
+# Optional LLM-driven rules — explicitly opt-in (Sprint 9 Step 2). Append to
+# DEFAULT_RULES (or pass directly to ``ContentOptimizer(rules=...)``) only
+# when the caller wants R9 to fire and ``SF3_LLM_REWRITE=1`` is set.
+LLM_REWRITE_RULES: tuple[RuleFn, ...] = (
+    rule_llm_rewrite_content,
+    rule_llm_rewrite_pre_post,
 )
 
 
