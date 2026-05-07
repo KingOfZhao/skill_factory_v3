@@ -402,6 +402,78 @@ def skill_verify(
         info(f"log             : {causality['log']}")
 
 
+@app.command("register-meta")
+def skill_register_meta(
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help=(
+            "Re-register even when SK-SF3-META already exists in SQLite. "
+            "Default behaviour errors out to protect an in-progress meta reflect."
+        ),
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Build and verify SK-SF3-META but do not persist to SQLite / shards.",
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Emit JSON to stdout."),
+) -> None:
+    """Sprint 9 Step 4 — register `SK-SF3-META` (sf3 self-registration).
+
+    The canonical payload lives in :mod:`sf3.factory.meta_skill`; this
+    command only handles the on-disk side effects (SQLite + shard) and
+    refuses to clobber an existing meta node without ``--force``.
+    """
+    from sf3.factory.meta_skill import META_SKILL_ID, build_sk_sf3_meta
+    from sf3.storage.shard_manager import ShardManager
+    from sf3.storage.sqlite_index import SQLiteIndex
+
+    idx = SQLiteIndex()
+    existing = idx.get(META_SKILL_ID)
+    if existing is not None and not force:
+        fail(
+            "meta_already_registered",
+            reason=(
+                f"{META_SKILL_ID} is already in SQLite (score={existing.validation_score:.3f}). "
+                "Pass --force to re-register."
+            ),
+        )
+        raise typer.Exit(code=1)
+
+    node = build_sk_sf3_meta()
+    payload = {
+        "id": node.id,
+        "validation_score": node.validation_score,
+        "conflict_free": node.symbolic_logic.conflict_free,
+        "pre_keys": sorted(node.symbolic_logic.pre.keys()),
+        "post_keys": sorted(node.symbolic_logic.post.keys()),
+        "tags": list(node.tags),
+        "force": force,
+        "dry_run": dry_run,
+        "was_existing": existing is not None,
+    }
+
+    if not dry_run:
+        idx.upsert(node)
+        ShardManager().write(node)
+
+    if as_json:
+        console.print_json(json.dumps(payload, default=str))
+        return
+
+    verb = "re-registered" if existing is not None else "registered"
+    if dry_run:
+        warn("--dry-run: SK-SF3-META built but NOT persisted.")
+    else:
+        ok(f"{verb} [id]{node.id}[/id]")
+    info(f"validation_score : {node.validation_score:.4f}")
+    info(f"conflict_free    : {node.symbolic_logic.conflict_free}")
+    info(f"pre  keys        : {', '.join(payload['pre_keys'])}")
+    info(f"post keys        : {', '.join(payload['post_keys'])}")
+    info(f"tags             : {', '.join(payload['tags'])}")
+
+
 @app.command("reflect")
 def skill_reflect(
     skill_id: str | None = typer.Argument(
