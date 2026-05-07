@@ -20,7 +20,7 @@ A **theory-driven**, **vertically integrated** skill factory that turns research
 
 ```bash
 # Install (Python 3.11+, uv recommended)
-git clone <this-repo> skill_factory_v3 && cd skill_factory_v3
+git clone git@github.com:KingOfZhao/skill_factory_v3.git && cd skill_factory_v3
 uv venv --python 3.11
 source .venv/bin/activate
 uv pip install -e ".[dev]"
