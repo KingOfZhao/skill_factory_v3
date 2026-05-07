@@ -81,8 +81,26 @@ _PREPOST_SYSTEM = (
     "You are a formal-logic editor. You receive a SkillNode's symbolic_logic "
     "(`pre` and `post` JSON dicts). Your job: tighten the predicates so they "
     "are minimal, unambiguous, and consistent with the SkillNode body. "
-    "NEVER remove a key that is referenced by the body. NEVER introduce keys "
-    "not implied by the body. Output exactly one JSON object with the shape "
+    "\n\nHARD RULES (do NOT violate even when you think it improves clarity):\n"
+    "1. NEVER REMOVE A KEY. Every key present in the original `pre` MUST appear "
+    "in your output `pre`; same for `post`. You may add new keys, change values, "
+    "or rename to clearer aliases by KEEPING the original key AND adding the new "
+    "alias \u2014 but you may not delete.\n"
+    "2. PRESERVE environment-precondition keys (`context_required`, *_required, "
+    "*_token_*, *_path*, *_url*, *_sdk*, etc.) verbatim. If you want to add a "
+    "specialisation predicate, add it as a NEW key alongside the existing one.\n"
+    "3. PRESERVE post artefact paths and side-effect markers (anything ending in "
+    "`_path`, `_dir`, `_json`, `side_effects`, `exit_code`). Downstream skills "
+    "consume them.\n"
+    "\nExample (correct vs incorrect):\n"
+    "  before: {\"pre\": {\"context_required\": \"ai_agent_pipeline\"}, "
+    "\"post\": {\"produced_artifact\": \"x\"}}\n"
+    "  CORRECT  : {\"pre\": {\"context_required\": \"ai_agent_pipeline\", "
+    "\"skillgraph_has_conflicts\": true}, \"post\": {\"produced_artifact\": \"x\", "
+    "\"conflicts_resolved\": true}}\n"
+    "  INCORRECT: {\"pre\": {\"skillgraph_has_conflicts\": true}, "
+    "\"post\": {\"conflicts_resolved\": true}}   \u2190 deletes existing keys\n"
+    "\nOutput exactly one JSON object with the shape "
     '{"pre": {...}, "post": {...}}. No prose, no markdown fences.'
 )
 
@@ -166,7 +184,19 @@ def _sanitise_prepost(
     original_pre: dict[str, Any],
     original_post: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
-    """Return ``(pre, post)`` or None if the LLM output is unusable."""
+    """Return ``(pre, post)`` or None if the LLM output is unusable.
+
+    Hard guarantees enforced here (NOT relying on prompt compliance):
+
+    * ``set(new_pre.keys())  ⊇ set(original_pre.keys())``
+    * ``set(new_post.keys()) ⊇ set(original_post.keys())``
+
+    The LLM may add keys or rewrite values; it may NOT drop keys. The
+    Sprint 9 Step 2 dry-run found GPT-style models silently dropping
+    artefact-path keys (``screenshot_2x_png``, ``side_effects`` etc.)
+    that downstream SkillNodes still consume — prompt-only mitigation
+    proved insufficient, so this rule is enforced in code.
+    """
     obj = _parse_json_object(raw_text)
     if obj is None or "pre" not in obj or "post" not in obj:
         return None
@@ -179,6 +209,13 @@ def _sanitise_prepost(
         # too — we just bail early so the optimizer doesn't churn.
         return None
     if len(new_pre) > MAX_PREPOST_KEYS or len(new_post) > MAX_PREPOST_KEYS:
+        return None
+    # HARD GATE: rewriting is strictly additive on keys. A patch that drops
+    # any original key is rejected outright — the value may change but the
+    # key must remain so downstream consumers are not silently severed.
+    if not set(new_pre.keys()).issuperset(original_pre.keys()):
+        return None
+    if not set(new_post.keys()).issuperset(original_post.keys()):
         return None
     if new_pre == original_pre and new_post == original_post:
         return None  # no-op

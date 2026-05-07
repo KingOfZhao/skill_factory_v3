@@ -172,11 +172,17 @@ def test_propose_content_swallows_provider_exception(monkeypatch) -> None:
 
 def test_propose_pre_post_round_trip(monkeypatch) -> None:
     monkeypatch.setenv(ENV_FLAG, "1")
-    payload = '{"pre": {"alpha": 1}, "post": {"beta": 2}}'
+    # Strictly additive rewrite: keep `foo`/`bar` and add aliases.
+    payload = json.dumps(
+        {
+            "pre":  {"foo": 1, "alpha": 1},
+            "post": {"bar": 2, "beta": 2},
+        }
+    )
     _patch_provider(monkeypatch, _StubProvider(text=payload))
     n = _node()  # default pre={"foo":1}, post={"bar":2}
     out = propose_pre_post_rewrite(n)
-    assert out == ({"alpha": 1}, {"beta": 2})
+    assert out == ({"foo": 1, "alpha": 1}, {"bar": 2, "beta": 2})
 
 
 def test_propose_pre_post_rejects_empty_dicts(monkeypatch) -> None:
@@ -196,6 +202,57 @@ def test_propose_pre_post_rejects_no_op(monkeypatch) -> None:
     same = '{"pre": {"foo": 1}, "post": {"bar": 2}}'  # matches default fixture
     _patch_provider(monkeypatch, _StubProvider(text=same))
     assert propose_pre_post_rewrite(_node()) is None
+
+
+# ---------------------------------------------------------------------------
+# HARD GATE: keys may only grow, never shrink (Step 2 follow-up).
+# ---------------------------------------------------------------------------
+
+
+def test_propose_pre_post_rejects_dropped_pre_key(monkeypatch) -> None:
+    """LLM tried to drop the only original `pre` key — rejected even if it
+    added a "better" alias on the way."""
+    monkeypatch.setenv(ENV_FLAG, "1")
+    payload = json.dumps(
+        {
+            "pre": {"alpha": True},  # dropped original "foo"
+            "post": {"bar": 2, "extra": "ok"},
+        }
+    )
+    _patch_provider(monkeypatch, _StubProvider(text=payload))
+    assert propose_pre_post_rewrite(_node()) is None
+
+
+def test_propose_pre_post_rejects_dropped_post_key(monkeypatch) -> None:
+    """Same gate, but firing on the post dict (mirrors the Figma MONO/ASSET
+    case where `screenshot_2x_png` got silently severed)."""
+    monkeypatch.setenv(ENV_FLAG, "1")
+    payload = json.dumps(
+        {
+            "pre": {"foo": 1, "extra": "ok"},
+            "post": {"renamed_bar": 2},  # dropped original "bar"
+        }
+    )
+    _patch_provider(monkeypatch, _StubProvider(text=payload))
+    assert propose_pre_post_rewrite(_node()) is None
+
+
+def test_propose_pre_post_accepts_strictly_additive_rewrite(monkeypatch) -> None:
+    """The well-behaved case: keep every original key, add new ones, also
+    free to rewrite values."""
+    monkeypatch.setenv(ENV_FLAG, "1")
+    payload = json.dumps(
+        {
+            "pre": {"foo": 99, "added_pre": True},   # value changed + new key
+            "post": {"bar": 2, "added_post": "ok"},  # original kept + new key
+        }
+    )
+    _patch_provider(monkeypatch, _StubProvider(text=payload))
+    out = propose_pre_post_rewrite(_node())
+    assert out is not None
+    new_pre, new_post = out
+    assert new_pre == {"foo": 99, "added_pre": True}
+    assert new_post == {"bar": 2, "added_post": "ok"}
 
 
 # ---------------------------------------------------------------------------
@@ -224,14 +281,22 @@ def test_r9_content_rule_emits_patch_when_enabled(monkeypatch) -> None:
 
 def test_r9_pre_post_rule_emits_patch_when_enabled(monkeypatch) -> None:
     monkeypatch.setenv(ENV_FLAG, "1")
-    payload = '{"pre": {"alpha": 1}, "post": {"beta": 2}}'
+    payload = json.dumps(
+        {
+            "pre":  {"foo": 1, "alpha": 1},
+            "post": {"bar": 2, "beta": 2},
+        }
+    )
     _patch_provider(monkeypatch, _StubProvider(text=payload))
     patches = rule_llm_rewrite_pre_post(_node())
     assert len(patches) == 1
     p = patches[0]
     assert p.rule == "R9_llm_rewrite_pre_post"
     assert p.field == "symbolic_logic"
-    assert p.after == {"pre": {"alpha": 1}, "post": {"beta": 2}}
+    assert p.after == {
+        "pre":  {"foo": 1, "alpha": 1},
+        "post": {"bar": 2, "beta": 2},
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -291,4 +356,74 @@ def test_r9_patch_kept_when_score_does_not_regress(monkeypatch) -> None:
     assert n.content == rewritten
     assert any(
         p.rule == "R9_llm_rewrite_content" for p in report.proposals_applied
+    )
+
+
+# ---------------------------------------------------------------------------
+# ONCE-PER-OPTIMIZE: R9 must call the LLM at most once per optimize() call,
+# regardless of how many hill-climb iterations the optimizer runs.
+# ---------------------------------------------------------------------------
+
+
+def test_r9_content_rule_invoked_at_most_once_per_optimize(monkeypatch) -> None:
+    """Sprint 9 Step 2 follow-up: the dry-run wasted ~4\u00d7 the LLM HTTP traffic
+    because R9 was re-asked on every hill-climb iteration. Pin the new
+    contract: each R9 rule must hit the provider at most once per
+    ContentOptimizer.optimize(node) regardless of max_iterations.
+    """
+    monkeypatch.setenv(ENV_FLAG, "1")
+    rewritten = "Stable accepted rewrite that the scorer is happy with." + " w" * 10
+
+    call_count = {"n": 0}
+
+    class _CountingProvider:
+        @staticmethod
+        def chat(_messages, **_kw):  # noqa: ANN001
+            call_count["n"] += 1
+            return _StubResponse(json.dumps({"content": rewritten}))
+
+    _patch_provider(monkeypatch, _CountingProvider())
+
+    n = _node(content="initial body that R9 will rewrite once")
+    # Force max_iterations >> 1 so the gate is the only thing keeping the
+    # invariant true.
+    opt = ContentOptimizer(rules=(rule_llm_rewrite_content,), max_iterations=8)
+    monkeypatch.setattr(ContentOptimizer, "_score", lambda self, node: 0.5)  # noqa: ARG005
+
+    opt.optimize(n)
+    assert call_count["n"] == 1, (
+        f"R9 content rewrite must call the LLM exactly once per optimize(), "
+        f"got {call_count['n']}"
+    )
+
+
+def test_r9_pre_post_rule_invoked_at_most_once_per_optimize(monkeypatch) -> None:
+    """Same once-per-optimize gate, but on the pre/post rule \u2014 the dry-run
+    showed both R9 rules suffered the same multi-call problem."""
+    monkeypatch.setenv(ENV_FLAG, "1")
+    payload = json.dumps(
+        {
+            "pre":  {"foo": 1, "added_pre": True},
+            "post": {"bar": 2, "added_post": "ok"},
+        }
+    )
+
+    call_count = {"n": 0}
+
+    class _CountingProvider:
+        @staticmethod
+        def chat(_messages, **_kw):  # noqa: ANN001
+            call_count["n"] += 1
+            return _StubResponse(payload)
+
+    _patch_provider(monkeypatch, _CountingProvider())
+
+    n = _node()
+    opt = ContentOptimizer(rules=(rule_llm_rewrite_pre_post,), max_iterations=8)
+    monkeypatch.setattr(ContentOptimizer, "_score", lambda self, node: 0.5)  # noqa: ARG005
+
+    opt.optimize(n)
+    assert call_count["n"] == 1, (
+        f"R9 pre/post rewrite must call the LLM exactly once per optimize(), "
+        f"got {call_count['n']}"
     )

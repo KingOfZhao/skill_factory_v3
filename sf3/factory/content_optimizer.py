@@ -300,6 +300,21 @@ LLM_REWRITE_RULES: tuple[RuleFn, ...] = (
     rule_llm_rewrite_pre_post,
 )
 
+# Rules that must be invoked at most once per :meth:`ContentOptimizer.optimize`
+# call. R1-R8 are deterministic + idempotent + cheap, so re-running them on
+# every hill-climb iteration is fine. R9 is a remote LLM call, both expensive
+# and non-idempotent (asking again returns a different rewrite), and the
+# Sprint 9 dry-run showed this caused 4× the necessary HTTP traffic and the
+# optimizer accumulating 3-4 redundant content rewrites per node. Membership
+# check is by rule identity, not name, so callers may freely shadow these
+# functions in tests.
+ONCE_PER_OPTIMIZE_RULES: frozenset[RuleFn] = frozenset(
+    {
+        rule_llm_rewrite_content,
+        rule_llm_rewrite_pre_post,
+    }
+)
+
 
 # ---------------------------------------------------------------------------
 # Optimizer
@@ -364,11 +379,20 @@ class ContentOptimizer:
     def optimize(self, node: SkillNode) -> OptimizationReport:
         before = self._score(node)
         applied: list[PatchProposal] = []
+        # Track once-per-optimize rules across iterations. We add a rule to
+        # this set the first time we *invoke* it (whether or not it returned
+        # a patch), so an LLM call that returns None still counts — we won't
+        # retry it inside this optimize() call.
+        called_once: set[RuleFn] = set()
 
         for _ in range(self.max_iterations):
             round_props: list[PatchProposal] = []
             for rule in self.rules:
+                if rule in ONCE_PER_OPTIMIZE_RULES and rule in called_once:
+                    continue
                 round_props.extend(rule(node))
+                if rule in ONCE_PER_OPTIMIZE_RULES:
+                    called_once.add(rule)
             if not round_props:
                 break
             for patch in round_props:
