@@ -170,6 +170,7 @@ class LifecycleOrchestrator:
                         "rule": p.rule,
                         "field": p.field,
                         "delta_score": p.delta_score,
+                        "duration_ms": p.duration_ms,
                         "note": p.note,
                     }
                     for p in opt_report.proposals_applied

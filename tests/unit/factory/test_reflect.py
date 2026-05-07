@@ -494,6 +494,21 @@ def test_render_summary_md_includes_r9_timing_when_patches_present() -> None:
     assert "| `R9_llm_rewrite_pre_post` | 1 | 800.0 | 800.0 | 800.0 |" in md
 
 
+def test_reflect_report_optimize_patches_always_carry_duration_ms_key() -> None:
+    """Sprint 10.1 regression: lifecycle.py used to build optimize_patches
+    dicts without the duration_ms field, which made the R9 timing section
+    in summary.md silently fall back to 0.0 ms (the dict.get default).
+    Every entry must now carry the key.
+    """
+    nodes = _multi_corpus(2)
+    summary = LifecycleOrchestrator().reflect_batch(nodes, run_are=False)
+    for r in summary["reports"]:
+        for p in r["optimize_patches"]:
+            assert "duration_ms" in p, (
+                f"optimize_patches entry missing duration_ms: {p}"
+            )
+
+
 def test_render_summary_md_omits_r9_timing_when_no_r9_patches() -> None:
     """A summary with only R1-R8 patches must NOT add the R9 timing section."""
     from sf3.factory.reflect_summary import render_summary_md
