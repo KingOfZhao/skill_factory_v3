@@ -28,7 +28,7 @@ dependencies = [
     "pydantic>=2.5,<3.0",
     # L5 presentation (CLI)
     "typer>=0.12,<1.0",
-    "rich>=13.7,<15.0",
+    "rich>=13.7,<16.0",
 ]
 
 [project.optional-dependencies]
