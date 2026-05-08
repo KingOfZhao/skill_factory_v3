@@ -3,7 +3,7 @@
 Covers:
   - NetworkEdge.attention_residual_weight field defaults / validation
   - rvf.metaphor.scan_metaphor_with_threshold cosine + 0.72/0.85 logic
-  - caf.are_pipeline.run_are end-to-end on minimal SkillNodes
+  - caf.weighted_filter.run_are end-to-end on minimal SkillNodes
   - run_are idempotency (same input twice → no duplicate edges)
   - validate_or_waste env-gated auto-hook (SF3_ARE_AUTO_RUN=1)
 """
@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from sf3.caf.are_pipeline import (
+from sf3.caf import (
     get_edge_store,
     reset_edge_store,
     run_are,
@@ -203,7 +203,7 @@ def test_metaphor_now_override_is_deterministic() -> None:
 
 
 # ---------------------------------------------------------------------------
-# caf.are_pipeline: run_are
+# caf.weighted_filter: run_are
 # ---------------------------------------------------------------------------
 
 
@@ -355,7 +355,8 @@ def test_validate_or_waste_hook_swallows_exceptions(monkeypatch) -> None:
 def test_run_are_writes_edges_to_sqlite(monkeypatch, tmp_path) -> None:
     """A clean run_are must persist its `_upsert_edge` writes to the
     SQLite EdgeIndex, not just the in-memory dict."""
-    from sf3.caf.are_pipeline import _reset_edge_index_for_tests, reset_edge_store
+    from sf3.caf import reset_edge_store
+    from sf3.caf.weighted_filter import _reset_edge_index_for_tests
     from sf3.storage.edge_index import EdgeIndex
 
     monkeypatch.setenv("SF3_EDGES_PATH", str(tmp_path / "edges.sqlite"))
@@ -389,7 +390,8 @@ def test_second_run_are_reads_existing_edges_and_updates_in_place(
     of run_are, so the second round produces 0 edges_created (every
     edge was already on disk) and updated_at advances on changed ARWs.
     """
-    from sf3.caf.are_pipeline import _reset_edge_index_for_tests, reset_edge_store
+    from sf3.caf import reset_edge_store
+    from sf3.caf.weighted_filter import _reset_edge_index_for_tests
     from sf3.storage.edge_index import EdgeIndex
 
     monkeypatch.setenv("SF3_EDGES_PATH", str(tmp_path / "edges.sqlite"))

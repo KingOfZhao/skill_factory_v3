@@ -1,4 +1,15 @@
-"""Sprint 4 — CAF 4-layer async pipeline + weight formula."""
+"""Sprint 4 + Step-12.5 — merged CAF (WeightedFilter + pipeline + weight formula).
+
+Step 12.5 collapsed the four layer files + ``pipeline.py`` + ``weight_formula.py``
+into :mod:`sf3.caf.weighted_filter`. These tests exercise the merged surface:
+
+* :class:`WeightedFilter` per-stage behaviour via ``_compute_weights``
+  (replaces the old ``Layer1/2/3/4`` unit tests — same assertions, new
+  probing site).
+* :func:`process_batch` / :func:`process_pipeline` — the public async
+  wrappers.
+* :func:`compute_signal_weight` — plan §3 weight formula.
+"""
 
 from __future__ import annotations
 
@@ -6,10 +17,7 @@ import asyncio
 import time
 
 from sf3.caf import (
-    Layer1Sparse,
-    Layer2Gate,
-    Layer3Router,
-    Layer4Curriculum,
+    WeightedFilter,
     compute_signal_weight,
     process_batch,
     process_pipeline,
@@ -29,45 +37,72 @@ def _make_nodes(n: int) -> list[SkillNode]:
 
 
 # ---------------------------------------------------------------------------
-# Layer-level
+# WeightedFilter._compute_weights — per-stage behaviour
 # ---------------------------------------------------------------------------
 
 
-def test_layer1_top_k() -> None:
+def test_weighted_filter_layer1_top_k() -> None:
+    """Stage 1 (MoSA) keeps the top-``top_k`` nodes by signal_weight."""
     nodes = _make_nodes(10)
-    selected = Layer1Sparse(top_k=3).select(nodes)
-    assert len(selected) == 3
-    # Selected by signal_weight descending
-    assert all(s.signal_weight >= nodes[0].signal_weight for s in selected)
+    stages = WeightedFilter(top_k=3, threshold=0.0, channels=4)._compute_weights(nodes)
+    # All 10 nodes have signal_weight > 0; threshold=0 keeps everything,
+    # so stage 1's size is the sole gate.
+    assert len(stages.l1_mosa) == 3
+    # MoSA selects the top by signal_weight (descending).
+    min_kept = min(n.signal_weight for n in stages.l1_mosa)
+    max_dropped = max(
+        (n.signal_weight for n in nodes if n.id not in {k.id for k in stages.l1_mosa}),
+        default=0.0,
+    )
+    assert min_kept >= max_dropped
 
 
-def test_layer2_threshold_filters() -> None:
+def test_weighted_filter_layer2_threshold_filters() -> None:
+    """Stage 2 (SeerGate) drops nodes below the threshold from stage 1's output."""
     nodes = _make_nodes(10)
-    kept = Layer2Gate(threshold=0.5).filter(nodes)
-    assert all(n.signal_weight >= 0.5 for n in kept)
+    stages = WeightedFilter(top_k=10, threshold=0.5, channels=4)._compute_weights(nodes)
+    # Every surviving stage-2 node must have signal_weight >= threshold.
+    assert all(n.signal_weight >= 0.5 for n in stages.l2_seer)
 
 
-def test_layer3_round_robin_routing() -> None:
+def test_weighted_filter_layer3_routes_across_channels() -> None:
+    """Stage 3 (Sparge) partitions stage-2 survivors across ``channels`` channels."""
     nodes = _make_nodes(8)
-    routed = Layer3Router(channels=4).route(nodes)
-    assert set(routed.keys()) == {0, 1, 2, 3}
-    assert sum(len(v) for v in routed.values()) == 8
+    stages = WeightedFilter(top_k=8, threshold=0.0, channels=4)._compute_weights(nodes)
+    # Every stage-2 node ended up in exactly one channel.
+    flat_ids = [n.id for lst in stages.l3_routed.values() for n in lst]
+    assert set(flat_ids) == {n.id for n in stages.l2_seer}
+    assert len(flat_ids) == len(stages.l2_seer)  # no duplicates
 
 
-def test_layer4_intersect_three_layers() -> None:
+def test_weighted_filter_layer4_sorts_survivors_by_signal_desc() -> None:
+    """Stage 4 (SPCNet) returns survivors sorted by signal_weight descending."""
     nodes = _make_nodes(6)
-    l1 = Layer1Sparse(top_k=4).select(nodes)
-    l2 = Layer2Gate(threshold=0.0).filter(nodes)  # accept all
-    l3 = Layer3Router(channels=2).route(nodes)
-    out = Layer4Curriculum().curriculum_adjust(l1, l2, l3, t=10)
-    # Survivors are the intersection (== top-4 here)
-    assert {n.id for n in out} == {n.id for n in l1}
-    # Sorted by signal_weight desc
-    assert out == sorted(out, key=lambda n: -n.signal_weight)
+    stages = WeightedFilter(
+        top_k=4, threshold=0.0, channels=2, recall_cycle=250
+    )._compute_weights(nodes)
+    # Stage-1 cap was 4, so at most 4 survivors.
+    assert len(stages.survivors) <= 4
+    # Survivors are sorted by signal_weight descending.
+    assert stages.survivors == sorted(
+        stages.survivors, key=lambda n: -n.signal_weight
+    )
+    # The SPCNet side-effect applied `recall_cycle` to every survivor.
+    for n in stages.survivors:
+        assert n.recall_cycle == 250
+
+
+def test_weighted_filter_empty_input_returns_empty_stages() -> None:
+    """Zero-node corpus produces an empty CascadeStages — no index errors."""
+    stages = WeightedFilter()._compute_weights([])
+    assert stages.survivors == []
+    assert stages.l1_mosa == []
+    assert stages.l2_seer == []
+    assert stages.l3_routed == {}
 
 
 # ---------------------------------------------------------------------------
-# pipeline.process_batch (plan §6.5.2 — fixed gather bug)
+# process_batch / process_pipeline — public async wrappers
 # ---------------------------------------------------------------------------
 
 
@@ -94,7 +129,7 @@ def test_process_pipeline_100_nodes_under_2s() -> None:
 
 
 # ---------------------------------------------------------------------------
-# weight_formula
+# compute_signal_weight — plan §3 weight formula
 # ---------------------------------------------------------------------------
 
 

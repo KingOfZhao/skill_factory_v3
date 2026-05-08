@@ -5,7 +5,7 @@ A ReflectReport captures one full ``sf3 skill reflect <id>`` round:
 * ``verify`` outcome (causality_integrity, conflict_free).
 * Optional ``optimize(deep, [deep_llm])`` run — patch list + Δ score.
 * Optional ARE round — references the AREReport produced by
-  :func:`sf3.caf.are_pipeline.run_are`. We embed only the subset of
+  :func:`sf3.caf.run_are`. We embed only the subset of
   edge / weight deltas that touch the *target* SkillNode so the JSON
   stays bounded.
 

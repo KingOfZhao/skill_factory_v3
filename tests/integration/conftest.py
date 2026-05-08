@@ -36,7 +36,8 @@ def sandboxed_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[s
 
     # Drop any module-level cache that pinned the old path.
     try:
-        from sf3.caf.are_pipeline import _reset_edge_index_for_tests, reset_edge_store
+        from sf3.caf import reset_edge_store
+        from sf3.caf.weighted_filter import _reset_edge_index_for_tests
 
         _reset_edge_index_for_tests()
         reset_edge_store()

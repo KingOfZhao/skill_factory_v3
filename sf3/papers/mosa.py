@@ -1,7 +1,7 @@
 """papers/mosa.py — Top-k 稀疏路由器.
 
 Given a list of expert / skill scores, returns the indices of the
-top-K. Used by ``caf/layer1_sparse.py`` to gate which experts get
+top-K. Used by :mod:`sf3.caf.weighted_filter` (the merged CAF) to gate which experts get
 to vote on each SkillNode.
 
 参考思路: MoSA (Mixture of Sparse Attention) — 混合稀疏专家的思路

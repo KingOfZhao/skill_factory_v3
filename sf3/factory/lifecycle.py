@@ -199,7 +199,7 @@ class LifecycleOrchestrator:
             if run_are:
                 # Late import to keep `lifecycle` importable in pure-schema
                 # environments (CAF has a heavier transitive surface).
-                from sf3.caf.are_pipeline import run_are as _run_are
+                from sf3.caf import run_are as _run_are
 
                 corpus = list(are_corpus) if are_corpus is not None else [node]
                 # Make sure the target node is in the corpus regardless of
@@ -306,7 +306,7 @@ class LifecycleOrchestrator:
 
         # Late import to avoid the heavy CAF transitive surface unless we
         # actually batch-reflect with ARE on.
-        from sf3.caf.are_pipeline import reset_edge_store
+        from sf3.caf import reset_edge_store
 
         # Canonical values + legacy aliases (desc == signal_desc,
         # asc == signal_asc from the first cut of --order).

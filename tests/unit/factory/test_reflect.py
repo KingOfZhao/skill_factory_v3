@@ -51,7 +51,7 @@ def test_reflect_shallow_runs_only_verify(monkeypatch: pytest.MonkeyPatch) -> No
         raise AssertionError("run_are must NOT run when shallow=True")
 
     monkeypatch.setattr(LifecycleOrchestrator, "optimize", _fail_optimize)
-    monkeypatch.setattr("sf3.caf.are_pipeline.run_are", _fail_run_are)
+    monkeypatch.setattr("sf3.caf.run_are", _fail_run_are)
 
     report = LifecycleOrchestrator().reflect(n, shallow=True)
     assert isinstance(report, ReflectReport)
@@ -98,7 +98,7 @@ def test_reflect_deep_no_are_skips_are_round(monkeypatch: pytest.MonkeyPatch) ->
     def _fail_run_are(*_a, **_kw):
         raise AssertionError("run_are must NOT run when run_are=False")
 
-    monkeypatch.setattr("sf3.caf.are_pipeline.run_are", _fail_run_are)
+    monkeypatch.setattr("sf3.caf.run_are", _fail_run_are)
 
     report = LifecycleOrchestrator().reflect(n, run_are=False)
     assert report.are_ran is False

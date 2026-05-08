@@ -1,7 +1,7 @@
 """papers/seer_attention.py — 阈值过滤门控.
 
 A simple score-threshold filter that drops items whose score is below
-the gate. Used by ``caf/layer2_gate.py``.
+the gate. Used by :mod:`sf3.caf.weighted_filter` (the merged CAF).
 
 参考思路: SeerAttention 的预测式门控思路 — 本模块只取其“阈值
 以下丟弃”的一个简化干骨.

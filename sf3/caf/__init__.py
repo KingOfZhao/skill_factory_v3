@@ -1,31 +1,36 @@
-"""sf3.caf — Corpus Attention Filter (4 layers, plan §6.5.2).
+"""sf3.caf — Corpus Attention Filter (merged, plan §6.5.2 + Sprint 9 ARE).
 
-Two pipelines coexist on purpose — pick the right one for your call site:
-
-* :func:`sf3.caf.pipeline.process_batch` — **parallel ensemble** (Sprint 4
-  design, plan §6.5.2): Layers 1-3 run in parallel against the *original*
-  node list via ``asyncio.gather``; Layer 4 takes the intersection. Use it
-  when you want each layer to vote independently (general-purpose CLI).
-* :func:`sf3.caf.are_pipeline.run_are` — **strict cascade**
-  (Sprint 9 ARE): MoSA → SeerAttention → SpargeAttn → SPCNet, where each
-  layer consumes the previous layer's output. Use it when you need real
-  sparse routing and ``attention_residual_weight`` write-back to
-  :class:`~sf3.schema.NetworkEdge`.
+Step 12.5 collapsed the old 7-file layer-by-layer layout into a single
+module :mod:`sf3.caf.weighted_filter`. The public surface is unchanged —
+every symbol the rest of the codebase used to import from
+``sf3.caf.are_pipeline`` / ``sf3.caf.pipeline`` / ``sf3.caf.weight_formula``
+is still available at the package root.
 """
 
-from sf3.caf.layer1_sparse import Layer1Sparse
-from sf3.caf.layer2_gate import Layer2Gate
-from sf3.caf.layer3_router import Layer3Router
-from sf3.caf.layer4_curriculum import Layer4Curriculum
-from sf3.caf.pipeline import process_batch, process_pipeline
-from sf3.caf.weight_formula import compute_signal_weight
+from sf3.caf.weighted_filter import (
+    AREReport,
+    CascadeStages,
+    WeightedFilter,
+    compute_signal_weight,
+    get_edge_store,
+    process_batch,
+    process_pipeline,
+    reset_edge_store,
+    run_are,
+)
 
 __all__ = [
-    "Layer1Sparse",
-    "Layer2Gate",
-    "Layer3Router",
-    "Layer4Curriculum",
+    # Merged class + stage dataclass
+    "WeightedFilter",
+    "CascadeStages",
+    # Public pipelines
     "process_batch",
     "process_pipeline",
+    "run_are",
+    "AREReport",
+    # Weight formula
     "compute_signal_weight",
+    # Edge-store API (tests + CLI)
+    "get_edge_store",
+    "reset_edge_store",
 ]

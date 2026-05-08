@@ -139,14 +139,14 @@ def validate_or_waste(raw: dict) -> ValidationOutcome:
 def _maybe_run_are_hook(outcome: ValidationOutcome) -> None:
     """env-gated auto-ARE: SF3_ARE_AUTO_RUN=1 → feed outcome to ARE round.
 
-    Lazy-imports ``sf3.caf.are_pipeline`` to avoid the schema → caf circular
+    Lazy-imports :mod:`sf3.caf` to avoid the schema → caf circular
     dependency at module load time. Errors inside the hook are swallowed so a
     broken ARE never blocks the validation gate.
     """
     if os.environ.get("SF3_ARE_AUTO_RUN") != "1":
         return
     try:
-        from sf3.caf.are_pipeline import run_are
+        from sf3.caf import run_are
 
         if isinstance(outcome, SkillNode):
             run_are([outcome])

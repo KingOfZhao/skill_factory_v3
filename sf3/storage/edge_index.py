@@ -1,7 +1,7 @@
 """Sprint 10.2 — SQLite-backed persistence for `NetworkEdge`.
 
 Until this sprint the ARE pipeline kept the edge store in a module-level
-``dict`` (``sf3.caf.are_pipeline._EDGE_STORE``) that died with the Python
+``dict`` (``sf3.caf.weighted_filter._EDGE_STORE``) that died with the Python
 process. ``sf3 are run`` from one shell could not see the
 ``attention_residual_weight`` writes from ``sf3 skill reflect`` in
 another. The Sprint 9 step-3 smoke worked only because everything
@@ -121,7 +121,7 @@ class EdgeIndex:
         """Insert or replace an edge, preserving created_at on update.
 
         ``updated_at`` is taken verbatim from ``edge.updated_at`` so the
-        caller (typically ``_upsert_edge`` in are_pipeline) controls
+        caller (typically ``_upsert_edge`` in :mod:`sf3.caf.weighted_filter`) controls
         whether the timestamp moves. SQLite ON CONFLICT keeps the
         original ``created_at`` row to make "when was this edge first
         seen?" answerable later.

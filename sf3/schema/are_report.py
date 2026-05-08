@@ -1,6 +1,6 @@
 """AREReport — Attention-Residual-Engine round report (Sprint 9 Step 1).
 
-Each call to :func:`sf3.caf.are_pipeline.run_are` produces one ``AREReport``
+Each call to :func:`sf3.caf.run_are` produces one ``AREReport``
 that captures:
 
 * per-layer retention counts (MoSA / SeerAttention / SpargeAttn / SPCNet)

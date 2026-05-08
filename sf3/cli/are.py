@@ -1,7 +1,7 @@
 """sf3.cli.are — Attention-Residual-Engine round CLI (Sprint 9 Step 1).
 
 Reads every SkillNode from the local SQLite index, optionally fetches the
-WasteCorpusEntry rows, runs :func:`sf3.caf.are_pipeline.run_are`, prints a
+WasteCorpusEntry rows, runs :func:`sf3.caf.run_are`, prints a
 human summary, and persists the resulting :class:`AREReport` to::
 
     analysis_runs/are_reports/are-<ISO>.json
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import typer
 
-from sf3.caf.are_pipeline import run_are
+from sf3.caf import run_are
 from sf3.cli.ui import banner, info, ok
 from sf3.storage.sqlite_index import SQLiteIndex
 

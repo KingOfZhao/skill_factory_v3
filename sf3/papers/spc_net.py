@@ -1,8 +1,9 @@
 """papers/spc_net.py — 间隔课程回忆调度器.
 
 Returns a curriculum-progress scalar in [0, 1] given a recall cycle
-count + observation history. Used by ``caf/layer4_curriculum.py``
-to schedule which SkillNodes get re-attended next round.
+count + observation history. Used by :mod:`sf3.caf.weighted_filter`
+(the merged CAF) to schedule which SkillNodes get re-attended
+next round.
 
 参考思路: SPCNet 的间隔重复课程思路 — 本模块采用一个简化的
 与回忆周期成比例的调度公式.

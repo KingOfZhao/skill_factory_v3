@@ -34,7 +34,7 @@ def _isolate_edge_index_sqlite(tmp_path_factory: pytest.TempPathFactory):
 
     # Drop any cached handle from prior pytest plugins / autoload imports.
     try:
-        from sf3.caf.are_pipeline import _reset_edge_index_for_tests
+        from sf3.caf.weighted_filter import _reset_edge_index_for_tests
 
         _reset_edge_index_for_tests()
     except Exception:  # pragma: no cover — module not imported yet
@@ -59,7 +59,7 @@ def _reset_edge_store_between_tests(_isolate_edge_index_sqlite: Path):
     so test ordering can't cause edge leakage.
     """
     try:
-        from sf3.caf.are_pipeline import reset_edge_store
+        from sf3.caf import reset_edge_store
         from sf3.storage.edge_index import EdgeIndex
 
         reset_edge_store()
