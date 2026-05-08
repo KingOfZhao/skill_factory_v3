@@ -740,11 +740,32 @@ def _skill_reflect_batch(
     sm = ShardManager()
 
     # Load full corpus + waste (single SQLite read, shared across the batch).
+    #
+    # Step 12.3 — read from the new `skills` table (post-12.2 canonical
+    # source), JOINed against `skill_metadata` for the `signal_weight
+    # DESC` ordering. Reading from the legacy `skill_nodes` table here
+    # was the root of the soft drift recorded in step 12.2's close log:
+    # legacy rows lack the post-12.2 `domain` field, so reconstructed
+    # SkillNodes came back with `domain=None`, and the dual-write upsert
+    # then overwrote the canonical `skills.payload_json` with the
+    # drifted value.
     with sqlite3.connect(idx.path) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT payload_json FROM skill_nodes ORDER BY signal_weight DESC"
+            """
+            SELECT s.payload_json
+            FROM skills s
+            LEFT JOIN skill_metadata m ON s.skill_id = m.skill_id
+            ORDER BY m.signal_weight DESC
+            """
         ).fetchall()
+        # Fallback for the (rare) bootstrap case where `skills` is empty
+        # but the legacy shadow has rows — e.g. a freshly-restored
+        # backup that was never run through `sf3 admin migrate`.
+        if not rows:
+            rows = conn.execute(
+                "SELECT payload_json FROM skill_nodes ORDER BY signal_weight DESC"
+            ).fetchall()
         nodes = [SkillNode(**json.loads(r["payload_json"])) for r in rows]
         try:
             w_rows = conn.execute(

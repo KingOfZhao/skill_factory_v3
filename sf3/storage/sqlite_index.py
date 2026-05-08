@@ -192,16 +192,31 @@ class SQLiteIndex:
         ``skill_metadata`` / ``skill_graph_data`` triple. The legacy
         write is kept during the 1-week rollback soak; reads prefer
         the new tables (see :meth:`get` / :meth:`list_all`).
+
+        Step 12.3 — additionally rewrites ``payload_json.domain``
+        in lock-step with the structured ``skills.domain`` column
+        whenever the two would disagree (e.g. a caller passed a node
+        whose ``domain`` field is ``None`` but whose ``tags`` carry
+        ``domain:foo``). This closes the soft drift recorded in step
+        12.2's close log: payload_json was previously serialised from
+        ``node.domain`` directly, and the column / blob could fall
+        out of sync on every reflect cycle.
         """
         with self._conn() as conn:
-            payload_json = node.model_dump_json()
-            payload = json.loads(payload_json)
+            payload = json.loads(node.model_dump_json())
             # `cleaned` is intentionally unused on the write path:
             # ``payload_json`` keeps tags verbatim, and the structured
             # ``skills.domain`` / ``skill_metadata.lock_tags`` columns
             # are denormalised query views that live alongside the
             # canonical blob.
             _, domain, lock_tags = _split_tags(list(node.tags))
+            # Step 12.3 — sync the canonical blob's `domain` field with
+            # whatever effective_domain we are about to write to the
+            # structured column. We do not touch other payload keys.
+            effective_domain = node.domain if node.domain is not None else domain
+            if payload.get("domain") != effective_domain:
+                payload["domain"] = effective_domain
+            payload_json = json.dumps(payload, default=str, ensure_ascii=False)
 
             # ---- Legacy `skill_nodes` (rollback shadow) ----------
             conn.execute(
@@ -243,10 +258,9 @@ class SQLiteIndex:
             )
 
             # ---- New `skills` (canonical) ------------------------
-            # Use the model's domain/status if set; otherwise fall
-            # back to the values derived from tags so the new
-            # columns are never silently NULL on an old caller.
-            effective_domain = node.domain if node.domain is not None else domain
+            # ``effective_domain`` was computed at the top of upsert
+            # so the structured column and ``payload_json.domain``
+            # are written from the same source of truth.
             conn.execute(
                 """
                 INSERT INTO skills

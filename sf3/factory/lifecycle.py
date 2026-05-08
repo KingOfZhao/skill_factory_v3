@@ -84,7 +84,18 @@ class LifecycleOrchestrator:
         return node
 
     def verify(self, node: SkillNode) -> dict[str, Any]:
-        """Run the neuro-symbolic verifier and update SymbolicLogic in place."""
+        """Run the neuro-symbolic verifier and update SymbolicLogic in place.
+
+        Step 12.3 — also settles ``node.status`` based on the freshly
+        computed ``validation_score``:
+
+        * ``score >= 0.85`` → ``active``
+        * ``score >= 0.5``  → ``draft``
+        * below             → ``quarantined``
+
+        The thresholds match the user-locked 12.3 acceptance line
+        (`validation_score ≥ 0.85 才进 active 状态`).
+        """
         causality = validate_causality(
             {"pre": node.symbolic_logic.pre, "post": node.symbolic_logic.post}
         )
@@ -98,6 +109,13 @@ class LifecycleOrchestrator:
             verification_log=causality["log"],
         )
         node.validation_score = causality["score"]
+        # Status gate — see docstring.
+        if node.validation_score >= 0.85:
+            node.status = "active"
+        elif node.validation_score >= 0.5:
+            node.status = "draft"
+        else:
+            node.status = "quarantined"
         return causality
 
     # ─── Sprint 9 Step 3 — single-node outer loop ─────────────────────────
