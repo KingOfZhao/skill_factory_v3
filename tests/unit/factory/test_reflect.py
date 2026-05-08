@@ -536,3 +536,150 @@ def test_render_summary_md_omits_r9_timing_when_no_r9_patches() -> None:
 
     md = render_summary_md(_summary_with(reports))
     assert "## R9 timing" not in md, md
+
+
+# ===========================================================================
+# Sprint 11.1 — DAG-aware reflect ordering
+# ===========================================================================
+
+
+def _seed_edge(
+    *,
+    source: str,
+    target: str,
+    edge_id: str | None = None,
+) -> None:
+    """Insert a depends_on edge into the (sandboxed) live EdgeIndex.
+
+    Conftest redirects SF3_EDGES_PATH to a session-scoped tmp file and
+    wipes the table before every test, so this call is safe in
+    isolation.
+    """
+    from datetime import datetime as _dt
+
+    from sf3.schema.network_edge import NetworkEdge
+    from sf3.storage.edge_index import EdgeIndex
+
+    EdgeIndex().upsert(
+        NetworkEdge(
+            edge_id=edge_id or f"E-{source}-{target}",
+            source_id=source,
+            target_id=target,
+            kind="depends_on",
+            weight=1.0,
+            attention_residual_weight=0.5,
+            created_at=_dt.utcnow(),
+        )
+    )
+
+
+def test_reflect_batch_topo_asc_orders_upstream_first() -> None:
+    """5-node linear chain SK-...-00 → 01 → 02 → 03 → 04 (each depends_on
+    the next). Upstream-first: 04 → 03 → 02 → 01 → 00."""
+    nodes = _multi_corpus(5)
+    for i in range(4):
+        _seed_edge(
+            source=f"SK-FIX-MULTI-{i:02d}",
+            target=f"SK-FIX-MULTI-{i + 1:02d}",
+        )
+
+    summary = LifecycleOrchestrator().reflect_batch(
+        nodes, run_are=False, order="topo_asc"
+    )
+    assert summary["ordering"] == "topo_asc"
+    assert summary["ordering_source"] == "topo_asc", summary["ordering_source"]
+    assert [r["skill_id"] for r in summary["reports"]] == [
+        "SK-FIX-MULTI-04",
+        "SK-FIX-MULTI-03",
+        "SK-FIX-MULTI-02",
+        "SK-FIX-MULTI-01",
+        "SK-FIX-MULTI-00",
+    ]
+
+
+def test_reflect_batch_topo_desc_orders_downstream_first() -> None:
+    nodes = _multi_corpus(3)
+    _seed_edge(source="SK-FIX-MULTI-00", target="SK-FIX-MULTI-01")
+    _seed_edge(source="SK-FIX-MULTI-01", target="SK-FIX-MULTI-02")
+
+    summary = LifecycleOrchestrator().reflect_batch(
+        nodes, run_are=False, order="topo_desc"
+    )
+    assert summary["ordering_source"] == "topo_desc"
+    assert [r["skill_id"] for r in summary["reports"]] == [
+        "SK-FIX-MULTI-00",
+        "SK-FIX-MULTI-01",
+        "SK-FIX-MULTI-02",
+    ]
+
+
+def test_reflect_batch_topo_asc_falls_back_to_signal_desc_on_no_edges() -> None:
+    """No depends_on edges in the EdgeIndex (conftest wipes per-test).
+    topo_asc must resolve to signal_desc_fallback_no_edges."""
+    nodes = _multi_corpus(3)
+    summary = LifecycleOrchestrator().reflect_batch(
+        nodes, run_are=False, order="topo_asc"
+    )
+    assert summary["ordering"] == "topo_asc"
+    assert summary["ordering_source"] == "signal_desc_fallback_no_edges"
+    # Order matches what signal_desc would have produced.
+    assert [r["skill_id"] for r in summary["reports"]] == [
+        "SK-FIX-MULTI-00",
+        "SK-FIX-MULTI-01",
+        "SK-FIX-MULTI-02",
+    ]
+
+
+def test_reflect_batch_topo_asc_falls_back_to_signal_desc_on_cycle() -> None:
+    """Cycle 00 → 01 → 02 → 00 forces the fallback marker."""
+    nodes = _multi_corpus(3)
+    _seed_edge(source="SK-FIX-MULTI-00", target="SK-FIX-MULTI-01")
+    _seed_edge(source="SK-FIX-MULTI-01", target="SK-FIX-MULTI-02")
+    _seed_edge(source="SK-FIX-MULTI-02", target="SK-FIX-MULTI-00")
+
+    summary = LifecycleOrchestrator().reflect_batch(
+        nodes, run_are=False, order="topo_asc"
+    )
+    assert summary["ordering_source"] == "signal_desc_fallback_cycle"
+    # Order matches signal_desc on the (cycle-broken) corpus.
+    assert [r["skill_id"] for r in summary["reports"]] == [
+        "SK-FIX-MULTI-00",
+        "SK-FIX-MULTI-01",
+        "SK-FIX-MULTI-02",
+    ]
+
+
+def test_reflect_batch_invalid_order_raises_value_error() -> None:
+    nodes = _multi_corpus(2)
+    with pytest.raises(ValueError, match="order must be one of"):
+        LifecycleOrchestrator().reflect_batch(
+            nodes, run_are=False, order="garbage_strategy"
+        )
+
+
+def test_summary_md_renders_fallback_warning_badge() -> None:
+    """When ordering_source != ordering, summary.md must visibly mark
+    the fallback so the batch reader notices."""
+    from sf3.factory.reflect_summary import render_summary_md
+
+    fake_summary = _summary_with(
+        [
+            {
+                "skill_id": "SK-X",
+                "before_validation_score": 0.5,
+                "after_validation_score": 0.5,
+                "rollback_triggered": False,
+                "r9_applied": 0,
+                "are_edges_written": 0,
+                "reflect_duration_ms": 0.0,
+                "optimize_patches": [],
+            }
+        ]
+    )
+    fake_summary["ordering"] = "topo_asc"
+    fake_summary["ordering_source"] = "signal_desc_fallback_cycle"
+
+    md = render_summary_md(fake_summary)
+    assert "topo_asc" in md
+    assert "signal_desc_fallback_cycle" in md
+    assert "fell back" in md, md

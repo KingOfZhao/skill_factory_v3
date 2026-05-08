@@ -294,7 +294,14 @@ class LifecycleOrchestrator:
         # asc == signal_asc from the first cut of --order).
         _alias = {"desc": "signal_desc", "asc": "signal_asc"}
         canonical = _alias.get(order, order)
-        valid = {"signal_desc", "signal_asc", "score_desc", "score_asc"}
+        valid = {
+            "signal_desc",
+            "signal_asc",
+            "score_desc",
+            "score_asc",
+            "topo_asc",
+            "topo_desc",
+        }
         if canonical not in valid:
             raise ValueError(
                 f"order must be one of {sorted(valid | set(_alias))}, got {order!r}"
@@ -302,16 +309,44 @@ class LifecycleOrchestrator:
         order = canonical
 
         materialised = list(corpus)
-        # Stable sort: id is always the tie-break. Primary key flips sign
-        # based on the ordering the caller requested.
+        # Stable sort for non-topo strategies: id is always the tie-break.
+        # Primary key flips sign based on the ordering the caller requested.
         if order == "signal_desc":
             materialised.sort(key=lambda n: (-n.signal_weight, n.id))
+            ordering_source = "signal_desc"
         elif order == "signal_asc":
             materialised.sort(key=lambda n: (n.signal_weight, n.id))
+            ordering_source = "signal_asc"
         elif order == "score_desc":
             materialised.sort(key=lambda n: (-n.validation_score, n.id))
-        else:  # score_asc
+            ordering_source = "score_desc"
+        elif order == "score_asc":
             materialised.sort(key=lambda n: (n.validation_score, n.id))
+            ordering_source = "score_asc"
+        else:  # topo_asc / topo_desc — Sprint 11.1
+            # Apply --limit BEFORE topo resolution using the signal_desc
+            # tie-break, so the topological sort only orders nodes the
+            # batch will actually reflect. Using signal_desc for the cap
+            # is deliberate: it matches what a cycle / no-edges fallback
+            # would select, making the limited-corpus identical across
+            # success and fallback paths.
+            from sf3.factory.topological_order import resolve_topological_order
+            from sf3.storage.edge_index import EdgeIndex
+
+            if limit > 0:
+                materialised.sort(key=lambda n: (-n.signal_weight, n.id))
+                materialised = materialised[:limit]
+
+            direction = "asc" if order == "topo_asc" else "desc"
+            edges_in_store = EdgeIndex().list_by_kind("depends_on")
+            materialised, ordering_source = resolve_topological_order(
+                materialised, edges_in_store, direction=direction
+            )
+            # resolve_topological_order already returns an ordered list.
+            # The limit cap above has already been applied — skip the
+            # post-sort `materialised[:limit]` below.
+            limit = 0
+
         if limit > 0:
             materialised = materialised[:limit]
 
@@ -373,6 +408,7 @@ class LifecycleOrchestrator:
             "deep_llm": deep_llm,
             "run_are": run_are,
             "ordering": order,
+            "ordering_source": ordering_source,
             "are_corpus_size": len(snapshot_for_are),
             "errors": errors,
             "reports": [r.model_dump(mode="json") for r in reports],

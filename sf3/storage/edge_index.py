@@ -33,6 +33,7 @@ Conventions
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -40,6 +41,20 @@ from datetime import datetime
 from pathlib import Path
 
 from sf3.schema.network_edge import EdgeKind, NetworkEdge
+
+DEFAULT_EDGES_PATH = "~/.skill_factory/edges.sqlite"
+
+
+def _resolve_default_path() -> str:
+    """Return the SQLite path EdgeIndex() defaults to.
+
+    Reads ``SF3_EDGES_PATH`` first so the test conftest's session-scoped
+    redirect actually wires through every caller — including lifecycle's
+    ``EdgeIndex().list_by_kind("depends_on")``. Falls back to the public
+    default when the env var is unset / blank.
+    """
+    env = os.environ.get("SF3_EDGES_PATH", "").strip()
+    return env or DEFAULT_EDGES_PATH
 
 # ---------------------------------------------------------------------------
 # DDL — re-runnable
@@ -77,7 +92,14 @@ class EdgeIndex:
     rather than balloon this one.
     """
 
-    def __init__(self, path: Path | str = "~/.skill_factory/edges.sqlite") -> None:
+    def __init__(self, path: Path | str | None = None) -> None:
+        # Sprint 11.1: when no explicit path is given, fall back to
+        # ``SF3_EDGES_PATH`` (env), then to the public default. This
+        # lets the conftest's session-scoped redirect actually wire
+        # through every caller, including lifecycle's
+        # ``EdgeIndex().list_by_kind("depends_on")`` in topo mode.
+        if path is None:
+            path = _resolve_default_path()
         self.path = Path(path).expanduser()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as conn:

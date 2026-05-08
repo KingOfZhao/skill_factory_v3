@@ -495,8 +495,11 @@ def skill_reflect(
         "--order",
         help=(
             "Sort corpus before --limit. One of: signal_desc (default), signal_asc, "
-            "score_desc, score_asc. Aliases 'desc' / 'asc' map to signal_desc / signal_asc. "
-            "Use score_asc to target 'weakest validation_score first' (largest improvement headroom)."
+            "score_desc, score_asc, topo_asc, topo_desc. Aliases 'desc' / 'asc' map "
+            "to signal_desc / signal_asc. topo_asc reflects upstream (depends_on "
+            "target) nodes before downstream; topo_desc reverses that. Cycles or a "
+            "corpus with no depends_on edges fall back to signal_desc automatically "
+            "(see summary.ordering_source for the resolved strategy)."
         ),
     ),
     continue_on_error: bool = typer.Option(
@@ -584,14 +587,16 @@ def skill_reflect(
         "signal_asc",
         "score_desc",
         "score_asc",
+        "topo_asc",
+        "topo_desc",
         "desc",
         "asc",
     ):
         fail(
             "invalid_flag",
             reason=(
-                f"--order must be one of signal_desc/signal_asc/score_desc/score_asc, "
-                f"got {order!r}."
+                f"--order must be one of signal_desc/signal_asc/score_desc/"
+                f"score_asc/topo_asc/topo_desc, got {order!r}."
             ),
         )
         raise typer.Exit(code=2)
