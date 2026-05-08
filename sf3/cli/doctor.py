@@ -33,12 +33,12 @@ def doctor(
         "--edges",
         help=(
             "Inspect the persisted ARE edge store (Sprint 10.3). Writes a "
-            "Graphviz DOT to analysis_runs/edge_graphs/edges-<ISO>.dot and "
-            "prints the top-K edges by attention_residual_weight."
+            "Graphviz DOT + JSON snapshot to analysis_runs/edge_graphs/ "
+            "and prints the top-K edges by attention_residual_weight."
         ),
     ),
     top_k: int = typer.Option(
-        10, "--top-k", help="With --edges: how many top-ARW edges to print."
+        10, "--top-k", help="With --edges or --node: how many rows to print."
     ),
     min_arw: float = typer.Option(
         0.0,
@@ -54,6 +54,28 @@ def doctor(
         help=(
             "With --edges: explicit DOT output path. Defaults to "
             "analysis_runs/edge_graphs/edges-<ISO>.dot."
+        ),
+    ),
+    diff: bool = typer.Option(
+        False,
+        "--diff",
+        help=(
+            "With --edges: also compare the current edge store against "
+            "the most recent prior snapshot in "
+            "analysis_runs/edge_graphs/ (Sprint 11.3)."
+        ),
+    ),
+    show_unchanged: bool = typer.Option(
+        False,
+        "--show-unchanged",
+        help="With --edges --diff: list unchanged edges instead of summarising.",
+    ),
+    node: str = typer.Option(
+        "",
+        "--node",
+        help=(
+            "Inspect one SkillNode's neighbourhood: in-edges (upstream) "
+            "and out-edges (downstream), top-K by ARW desc. Sprint 11.3."
         ),
     ),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output."),  # noqa: ARG001
@@ -74,9 +96,17 @@ def doctor(
     if go_no_go:
         _run_go_no_go(json_out=as_json)
         return
+    if node:
+        _run_node_check(node_id=node, top_k=top_k, json_out=as_json)
+        return
     if edges:
         _run_edges_check(
-            top_k=top_k, min_arw=min_arw, dot_path=dot, json_out=as_json
+            top_k=top_k,
+            min_arw=min_arw,
+            dot_path=dot,
+            json_out=as_json,
+            diff=diff,
+            show_unchanged=show_unchanged,
         )
         return
 
@@ -226,20 +256,33 @@ def _run_edges_check(
     min_arw: float,
     dot_path: str,
     json_out: bool,
+    diff: bool = False,
+    show_unchanged: bool = False,
 ) -> None:
-    """``sf3 doctor --edges`` — Sprint 10.3 ARE edge store inspector.
+    """``sf3 doctor --edges`` — Sprint 10.3 / 11.3 ARE edge store inspector.
 
     Reads the persisted :class:`~sf3.storage.edge_index.EdgeIndex` plus
     the SkillNode :class:`~sf3.storage.sqlite_index.SQLiteIndex`,
     drops everything below ``min_arw``, writes a Graphviz DOT to
-    ``--dot`` (default ``analysis_runs/edge_graphs/edges-<ISO>.dot``)
-    and prints the top-``--top-k`` edges by ARW.
+    ``--dot`` (default ``analysis_runs/edge_graphs/edges-<ISO>.dot``),
+    a sibling JSON snapshot, and prints the top-``--top-k`` edges by
+    ARW. With ``--diff``, also compares the current edge store against
+    the most recent prior snapshot.
     """
     import json as _json
+    import os as _os
     from datetime import datetime as _dt
     from pathlib import Path as _Path
 
-    from sf3.factory.edge_doctor import render_edges_dot, top_k_arw_table
+    from sf3.factory.edge_doctor import (
+        diff_edges,
+        find_latest_snapshot,
+        load_snapshot,
+        render_diff_terminal,
+        render_edges_dot,
+        snapshot_to_dict,
+        top_k_arw_table,
+    )
     from sf3.storage.edge_index import EdgeIndex
     from sf3.storage.sqlite_index import SQLiteIndex
 
@@ -253,47 +296,146 @@ def _run_edges_check(
     if dot_path:
         out_path = _Path(dot_path).expanduser().resolve()
     else:
-        ts = _dt.utcnow().strftime("%Y%m%dT%H%M%S")
+        # Millisecond precision so two invocations within the same
+        # wall-clock second don't collide on the same path and overwrite
+        # each other's snapshots.
+        now = _dt.utcnow()
+        ts = now.strftime("%Y%m%dT%H%M%S") + f"{now.microsecond // 1000:03d}"
         out_path = (
             _Path("analysis_runs/edge_graphs") / f"edges-{ts}.dot"
         ).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    snapshot_path = out_path.with_suffix(".json")
+
+    # If --diff was requested, locate the latest *prior* snapshot
+    # before we write a new one (so we don't compare against ourself).
+    diff_rows: list[dict] = []
+    prior_snapshot_path: _Path | None = None
+    if diff:
+        prior_snapshot_path = find_latest_snapshot(
+            out_path.parent, exclude=snapshot_path
+        )
+        prev_snap = (
+            load_snapshot(prior_snapshot_path)
+            if prior_snapshot_path is not None
+            else None
+        )
+        diff_rows = diff_edges(prev_snap, edges)
 
     dot = render_edges_dot(edges, nodes, min_arw=min_arw)
     out_path.write_text(dot, encoding="utf-8")
+    snapshot_path.write_text(
+        _json.dumps(snapshot_to_dict(edges), indent=2),
+        encoding="utf-8",
+    )
 
     table = top_k_arw_table(edges, top_k=top_k, min_arw=min_arw)
 
     if json_out:
-        print(
-            _json.dumps(
-                {
-                    "edge_count_total": len(edges),
-                    "edge_count_after_filter": len(surviving),
-                    "min_arw": min_arw,
-                    "top_k": top_k,
-                    "dot_path": str(out_path),
-                    "top_edges": table,
-                },
-                indent=2,
-            )
-        )
+        payload: dict = {
+            "edge_count_total": len(edges),
+            "edge_count_after_filter": len(surviving),
+            "min_arw": min_arw,
+            "top_k": top_k,
+            "dot_path": str(out_path),
+            "snapshot_path": str(snapshot_path),
+            "top_edges": table,
+        }
+        if diff:
+            payload["diff"] = {
+                "prior_snapshot": (
+                    str(prior_snapshot_path)
+                    if prior_snapshot_path
+                    else None
+                ),
+                "rows": diff_rows,
+            }
+        print(_json.dumps(payload, indent=2))
         return
 
     banner(
         "sf3 doctor --edges",
         f"{len(surviving)} / {len(edges)} edges (≥ ARW {min_arw:.2f})",
     )
-    ok(f"DOT written : {out_path}")
-    info(f"render with : dot -Tpng {out_path.name} -o edges.png")
-    info(f"node count  : {len({sid for e in surviving for sid in (e.source_id, e.target_id)})}")
-    info(f"top-{top_k}      :")
+    ok(f"DOT written      : {out_path}")
+    ok(f"JSON snapshot    : {snapshot_path}")
+    info(f"render with      : dot -Tpng {out_path.name} -o edges.png")
+    info(
+        f"node count       : "
+        f"{len({sid for e in surviving for sid in (e.source_id, e.target_id)})}"
+    )
+    info(f"top-{top_k}           :")
     if not table:
         warn("  (no edges survived the filter)")
-        return
-    for i, row in enumerate(table, 1):
-        info(
-            f"  {i:>2}. arw={row['arw']:.4f}  "
-            f"{row['source']:<32s} -> {row['target']:<32s}  "
-            f"updated={row['updated_at']}  ({row['kind']})"
+    else:
+        for i, row in enumerate(table, 1):
+            info(
+                f"  {i:>2}. arw={row['arw']:.4f}  "
+                f"{row['source']:<32s} -> {row['target']:<32s}  "
+                f"updated={row['updated_at']}  ({row['kind']})"
+            )
+
+    if diff:
+        print()
+        if prior_snapshot_path is None:
+            warn(
+                "diff: no prior snapshot found in "
+                f"{out_path.parent}/edges-*.json — this run is the "
+                "baseline; re-run --edges --diff after the next ARE "
+                "round to see real changes."
+            )
+            return
+        info(f"diff vs          : {prior_snapshot_path.name}")
+        # Colour iff stdout is a TTY and NO_COLOR is unset.
+        use_color = sys.stdout.isatty() and not _os.environ.get("NO_COLOR")
+        print(
+            render_diff_terminal(
+                diff_rows, color=use_color, show_unchanged=show_unchanged
+            ),
+            end="",
         )
+
+
+def _run_node_check(
+    *,
+    node_id: str,
+    top_k: int,
+    json_out: bool,
+) -> None:
+    """``sf3 doctor --node SK-X`` — single-SkillNode neighbourhood view.
+
+    Loads the SkillNode + every edge whose source or target is the
+    node, sorts by ARW desc, caps at ``--top-k`` (default 10) per
+    direction, and prints both blocks.
+    """
+    import json as _json
+
+    from sf3.factory.node_inspector import (
+        inspect_node,
+        render_node_inspection,
+        to_dict,
+    )
+    from sf3.storage.edge_index import EdgeIndex
+    from sf3.storage.sqlite_index import SQLiteIndex
+
+    nodes = SQLiteIndex().list_all()
+    edges = EdgeIndex().list_all()
+
+    inspection = inspect_node(node_id, nodes, edges, top_k=top_k)
+
+    if inspection is None:
+        if json_out:
+            print(_json.dumps({"error": f"unknown node_id: {node_id}"}))
+        else:
+            warn(f"unknown SkillNode id: {node_id}")
+        raise typer.Exit(code=1)
+
+    if json_out:
+        print(_json.dumps(to_dict(inspection), indent=2))
+        return
+
+    banner(
+        "sf3 doctor --node",
+        f"{node_id}  (top-{top_k} per direction)",
+    )
+    print(render_node_inspection(inspection), end="")

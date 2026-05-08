@@ -16,9 +16,14 @@ from typing import Any
 
 from sf3.factory.edge_doctor import (
     _dot_escape,
+    diff_edges,
+    find_latest_snapshot,
+    load_snapshot,
+    render_diff_terminal,
     render_edge_label,
     render_edges_dot,
     render_node_label,
+    snapshot_to_dict,
     top_k_arw_table,
 )
 from sf3.schema import SkillNode
@@ -218,3 +223,214 @@ def test_top_k_arw_table_row_shape() -> None:
             "updated_at": "2026-05-08",
         }
     ]
+
+
+# ---------------------------------------------------------------------------
+# Sprint 11.3 — snapshot
+# ---------------------------------------------------------------------------
+
+
+def test_snapshot_to_dict_round_trip(tmp_path: Any) -> None:
+    e1 = _edge(edge_id="E-Z", arw=0.4)
+    e2 = _edge(edge_id="E-A", arw=0.6)
+    when = datetime(2026, 5, 8, 12, 0, 0)
+    snap = snapshot_to_dict([e1, e2], snapshot_at=when)
+
+    # Edges sort by edge_id ascending so output is stable.
+    assert snap["snapshot_at"] == "2026-05-08T12:00:00"
+    assert snap["edge_count"] == 2
+    assert [r["edge_id"] for r in snap["edges"]] == ["E-A", "E-Z"]
+    assert snap["edges"][0]["attention_residual_weight"] == 0.6
+
+    # Round-trip through disk should preserve the dict.
+    p = tmp_path / "snap.json"
+    import json
+    p.write_text(json.dumps(snap), encoding="utf-8")
+    loaded = load_snapshot(p)
+    assert loaded == snap
+
+
+def test_find_latest_snapshot_returns_none_for_missing_dir(
+    tmp_path: Any,
+) -> None:
+    nonexistent = tmp_path / "nope"
+    assert find_latest_snapshot(nonexistent) is None
+
+
+def test_find_latest_snapshot_returns_none_when_empty(tmp_path: Any) -> None:
+    assert find_latest_snapshot(tmp_path) is None
+
+
+def test_find_latest_snapshot_picks_lexicographically_last(
+    tmp_path: Any,
+) -> None:
+    (tmp_path / "edges-20260507T100000.json").write_text("{}")
+    (tmp_path / "edges-20260508T235959.json").write_text("{}")
+    (tmp_path / "edges-20260508T010000.json").write_text("{}")
+    latest = find_latest_snapshot(tmp_path)
+    assert latest is not None
+    assert latest.name == "edges-20260508T235959.json"
+
+
+def test_find_latest_snapshot_excludes_self(tmp_path: Any) -> None:
+    p1 = tmp_path / "edges-20260507T100000.json"
+    p2 = tmp_path / "edges-20260508T235959.json"
+    p1.write_text("{}")
+    p2.write_text("{}")
+    latest = find_latest_snapshot(tmp_path, exclude=p2)
+    assert latest is not None
+    assert latest.name == p1.name
+
+
+# ---------------------------------------------------------------------------
+# Sprint 11.3 — diff classification
+# ---------------------------------------------------------------------------
+
+
+def _snap(edges: list[NetworkEdge]) -> dict:
+    return snapshot_to_dict(edges, snapshot_at=datetime(2026, 5, 8, 0, 0, 0))
+
+
+def test_diff_edges_no_prior_marks_everything_added() -> None:
+    e1 = _edge(edge_id="E-1", arw=0.5)
+    e2 = _edge(edge_id="E-2", arw=0.7)
+    rows = diff_edges(None, [e1, e2])
+    assert [(r["edge_id"], r["diff_kind"]) for r in rows] == [
+        ("E-1", "added"),
+        ("E-2", "added"),
+    ]
+    # arw_before is None, arw_after carries the live value.
+    assert rows[0]["arw_before"] is None
+    assert rows[0]["arw_after"] == 0.5
+
+
+def test_diff_edges_added_and_removed() -> None:
+    prev = _snap([_edge(edge_id="E-A", arw=0.4)])
+    curr = [_edge(edge_id="E-B", arw=0.6)]
+    rows = diff_edges(prev, curr)
+    kinds = {r["edge_id"]: r["diff_kind"] for r in rows}
+    assert kinds == {"E-B": "added", "E-A": "removed"}
+
+
+def test_diff_edges_weight_up_and_down() -> None:
+    prev = _snap(
+        [
+            _edge(edge_id="E-UP", arw=0.30),
+            _edge(edge_id="E-DOWN", arw=0.80),
+        ]
+    )
+    curr = [
+        _edge(edge_id="E-UP", arw=0.50),
+        _edge(edge_id="E-DOWN", arw=0.20),
+    ]
+    rows = diff_edges(prev, curr)
+    by_id = {r["edge_id"]: r for r in rows}
+    assert by_id["E-UP"]["diff_kind"] == "weight_up"
+    assert by_id["E-UP"]["arw_before"] == 0.30
+    assert by_id["E-UP"]["arw_after"] == 0.50
+    assert by_id["E-DOWN"]["diff_kind"] == "weight_down"
+
+
+def test_diff_edges_unchanged_when_arw_equal() -> None:
+    prev = _snap([_edge(edge_id="E-EQ", arw=0.42)])
+    curr = [_edge(edge_id="E-EQ", arw=0.42)]
+    rows = diff_edges(prev, curr)
+    assert rows[0]["diff_kind"] == "unchanged"
+
+
+def test_diff_edges_sort_order_groups_then_id() -> None:
+    prev = _snap(
+        [
+            _edge(edge_id="E-OLD", arw=0.50),  # will be removed
+            _edge(edge_id="E-DROP", arw=0.80), # will go down to 0.30
+            _edge(edge_id="E-KEEP", arw=0.40), # will stay
+            _edge(edge_id="E-RAISE", arw=0.20), # will go up to 0.60
+        ]
+    )
+    curr = [
+        _edge(edge_id="E-NEW", arw=0.55),     # added
+        _edge(edge_id="E-DROP", arw=0.30),
+        _edge(edge_id="E-KEEP", arw=0.40),
+        _edge(edge_id="E-RAISE", arw=0.60),
+    ]
+    rows = diff_edges(prev, curr)
+    # Groups: added (0), removed (1), weight_up (2), weight_down (3),
+    # unchanged (4); within each group, edge_id ascending.
+    assert [(r["diff_kind"], r["edge_id"]) for r in rows] == [
+        ("added", "E-NEW"),
+        ("removed", "E-OLD"),
+        ("weight_up", "E-RAISE"),
+        ("weight_down", "E-DROP"),
+        ("unchanged", "E-KEEP"),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Sprint 11.3 — terminal renderer
+# ---------------------------------------------------------------------------
+
+
+def _diff_fixture() -> list[dict]:
+    prev = _snap(
+        [
+            _edge(edge_id="E-UNCH", arw=0.40),
+            _edge(edge_id="E-UP", arw=0.30),
+            _edge(edge_id="E-OLD", arw=0.50),
+        ]
+    )
+    curr = [
+        _edge(edge_id="E-NEW", arw=0.70),
+        _edge(edge_id="E-UNCH", arw=0.40),
+        _edge(edge_id="E-UP", arw=0.55),
+    ]
+    return diff_edges(prev, curr)
+
+
+def test_render_diff_terminal_no_color_uses_plus_minus_sigils() -> None:
+    rows = _diff_fixture()
+    out = render_diff_terminal(rows, color=False)
+    # Each visible diff line starts with a sigil; we hide unchanged
+    # by default but show the summary line.
+    visible_lines = [line for line in out.splitlines() if line.strip()]
+    sigils = [line[0] for line in visible_lines]
+    assert sigils.count("+") >= 2  # added + weight_up
+    assert sigils.count("-") >= 1  # removed (weight_down absent)
+    # No ANSI escapes when colour is off.
+    assert "\033[" not in out
+
+
+def test_render_diff_terminal_color_emits_ansi_escapes() -> None:
+    rows = _diff_fixture()
+    out = render_diff_terminal(rows, color=True)
+    assert "\033[32m" in out  # green for added / weight_up
+    assert "\033[31m" in out  # red for removed
+    assert "\033[0m" in out   # reset
+
+
+def test_render_diff_terminal_summarises_unchanged_by_default() -> None:
+    rows = _diff_fixture()
+    out = render_diff_terminal(rows, color=False)
+    # Unchanged row not listed individually...
+    assert "E-UNCH" not in out
+    # ... but a summary line is present.
+    assert "1 unchanged" in out
+
+
+def test_render_diff_terminal_show_unchanged_lists_them() -> None:
+    rows = _diff_fixture()
+    out = render_diff_terminal(rows, color=False, show_unchanged=True)
+    assert "E-UNCH" in out
+
+
+def test_render_diff_terminal_empty_returns_no_edges_to_compare() -> None:
+    out = render_diff_terminal([], color=False)
+    assert "no edges to compare" in out
+
+
+def test_render_diff_terminal_arrow_format_includes_delta() -> None:
+    """weight_up / weight_down rows should show 'before -> after  (+/-delta)'."""
+    rows = _diff_fixture()
+    out = render_diff_terminal(rows, color=False)
+    # E-UP went 0.30 -> 0.55, +0.25
+    assert "0.3000 -> 0.5500" in out
+    assert "(+0.2500)" in out

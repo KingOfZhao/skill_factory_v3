@@ -66,6 +66,7 @@ analysis_runs/reflect_reports/
 analysis_runs/reflect_reports/reflect-batch-*/
 analysis_runs/edge_graphs/
 analysis_runs/edge_graphs/edges-*.dot
+analysis_runs/edge_graphs/edges-*.json
 
 # Secrets
 .env
