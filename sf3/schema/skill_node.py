@@ -46,6 +46,21 @@ NEURAL_REPR_MAX_DIM = 768
 
 # Lifecycle / synthesis enumerations (kept here to avoid extra files)
 ForgettingState = Literal["active", "short_term", "long_term", "expired"]
+SkillStatus = Literal["active", "draft", "quarantined"]
+"""Step 12.2 — node lifecycle position, ORTHOGONAL to ``forgetting_state``.
+
+* ``active`` — passed validation, in the main network
+* ``draft`` — generation in progress, validation not yet complete
+* ``quarantined`` — failed validation, isolated awaiting human review
+
+``forgetting_state`` answers "how fresh is this node's last
+reinforcement?", whereas ``status`` answers "is this node a citizen
+of the main network at all?". They are independent: an ``active``
+node can be in any forgetting state; a ``quarantined`` node is
+intentionally excluded from CAF reinforcement so its
+``forgetting_state`` will drift toward ``expired``.
+"""
+
 SynthesisMethod = Literal[
     "program_synthesis",
     "knowledge_extraction",
@@ -177,6 +192,23 @@ class SkillNode(BaseModel):
         ge=0.0,
         le=1.0,
         description="P0 — neuro-symbolic verifier pass rate (0..1).",
+    )
+    status: SkillStatus = Field(
+        default="active",
+        description=(
+            "Step 12.2 — node lifecycle position (active / draft / "
+            "quarantined). Orthogonal to ``forgetting_state``: legacy "
+            "rows migrate as 'active' by default."
+        ),
+    )
+    domain: str | None = Field(
+        default=None,
+        description=(
+            "Step 12.2 — first-class search field, extracted from "
+            "``tags['domain:*']`` during migration. Stripped of the "
+            "``domain:`` prefix; e.g. tag 'domain:meta/self' becomes "
+            "domain='meta/self'. None when no domain tag present."
+        ),
     )
     signal_weight: float = Field(
         ...,

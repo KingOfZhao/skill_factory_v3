@@ -28,6 +28,9 @@ import typer
 
 from sf3 import __version__
 from sf3.cli import (
+    admin as admin_cli,
+)
+from sf3.cli import (
     are as are_cli,
 )
 from sf3.cli import (
@@ -92,6 +95,7 @@ app.add_typer(nas_cli.app, name="nas", help="NAS push / pull / status / test (Sp
 app.add_typer(doctor_cli.app, name="doctor", help="Self-check: --nas / --llm / --rvf / --go-no-go (Sprint 8).")
 app.add_typer(status_cli.app, name="status", help="Global dashboard (Sprint 8).")
 app.add_typer(bench_cli.app, name="bench", help="Benchmarks: SWE-bench / GAIA subset (Sprint 8).")
+app.add_typer(admin_cli.app, name="admin", help="Storage / schema administration (migrations).")
 
 
 # ---------------------------------------------------------------------------

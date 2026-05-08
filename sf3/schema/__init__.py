@@ -45,6 +45,7 @@ from sf3.schema.skill_node import (
     FailureSignature,
     ForgettingState,
     SkillNode,
+    SkillStatus,
     SourceDataType,
     SymbolicLogic,
     SynthesisMethod,
@@ -84,6 +85,7 @@ __all__ = [
     "PaperStatus",
     "ChainStatus",
     "ForgettingState",
+    "SkillStatus",
     "SynthesisMethod",
     "SourceDataType",
     # validation gate
