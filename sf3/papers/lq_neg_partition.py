@@ -1,4 +1,12 @@
-"""papers/lq_neg_partition.py — Adaptive LQ Negative Partition (2026)."""
+"""papers/lq_neg_partition.py — 对比学习负样本自适应分区器.
+
+Splits a list of (item, score) pairs into easy / hard / very-hard
+negatives based on quantile thresholds. Used by the RVF contrastive
+sampler.
+
+参考思路: 对比学习中 LQ-style 负样本自适应分区的思路 — 本模块
+采用一个轻量分位数划分, 不是某一篇论文的复现.
+"""
 
 from __future__ import annotations
 
@@ -25,11 +33,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2602.00012",
-        title="Adaptive LQ Negative Partition",
-        venue="arxiv 2026",
-        module=__name__,
+        module_id="lq_neg_partition",
+        title="对比学习负样本自适应分区器",
         cls_name="LQNegPartitioner",
+        module=__name__,
+        reference_note="参考 LQ-style 负样本自适应分区思路",
         smoke_test=smoke_test,
         tags=("rvf", "contrastive"),
     )

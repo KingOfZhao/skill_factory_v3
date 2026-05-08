@@ -51,8 +51,13 @@ def test_arxiv_client_returns_fixture_papers_offline() -> None:
     cands = cli.search(max_results=10)
     assert len(cands) >= 4
     ids = {c.arxiv_id for c in cands}
-    assert "2509.12345" in ids  # neuro-symbolic
-    assert "2511.13579" in ids  # subgraph collision
+    # Step 12.1 — fixture IDs are obvious-test "9999.000X" form so
+    # they cannot be confused with a live arxiv ID.
+    assert "9999.00001" in ids  # neuro-symbolic stand-in
+    assert "9999.00004" in ids  # subgraph-collision stand-in
+    assert all(i.startswith("9999.") for i in ids), (
+        f"every fixture ID must use the 9999.* test-marker form, got {ids}"
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -1,6 +1,9 @@
 """AuditEvidence — verifier-auditor evidence chain.
 
-Source paper: ASG-SI 2025 (`papers/asg_si.py`, Sprint 6).
+Schema designed for the audit trail produced by
+:mod:`sf3.papers.asg_si` (审计证据生成器). 参考思路: ASG-SI's
+verification-audit chain — the schema below is sf3's own minimal
+shape, not a 1:1 ASG-SI port.
 
 P0 (must) field: `timestamp` only (when did the audit event happen?).
 P1 (async, may be filled later) fields: 4 evidence-chain fields whose generation

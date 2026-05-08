@@ -1,7 +1,12 @@
-"""papers/deepseek_mhc.py — DeepSeek mHC (Multi-Head Constrained 2025).
+"""papers/deepseek_mhc.py — Sinkhorn 双随机归一化器.
 
-Doubly-stochastic constraint on attention heads — keeps both row and column
-sums close to 1.0 so no head/skill dominates after enough iterations.
+Iterates row + column normalisation on a 2D weight matrix until the
+row sums and column sums are both close to 1.0. Used in the CAF to
+keep no single attention head / skill from dominating after enough
+rounds.
+
+参考思路: DeepSeek 多头约束 — 其 multi-head constraint 的双随机
+思路启发了本模块, 实现上是标准 Sinkhorn 迭代.
 """
 
 from __future__ import annotations
@@ -41,11 +46,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2509.04321",
-        title="DeepSeek mHC: Multi-Head Constraint",
-        venue="arxiv 2025",
-        module=__name__,
+        module_id="deepseek_mhc",
+        title="Sinkhorn 双随机归一化器",
         cls_name="MHCConstraint",
+        module=__name__,
+        reference_note="参考 DeepSeek 多头约束的双随机思路",
         smoke_test=smoke_test,
         tags=("caf", "attention", "constraint"),
     )

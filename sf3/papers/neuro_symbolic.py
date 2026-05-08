@@ -1,10 +1,13 @@
-"""papers/neuro_symbolic.py — Neuro-Symbolic Skill Generation (NeurIPS 2025 candidate).
+"""papers/neuro_symbolic.py — 符号逻辑因果完整性校验器.
 
-arxiv:    2509.12345  (per plan §7.4 fixture; live arxiv match handled by
-                       scripts/verify_paper.py, plan §7.4)
-fallback: DreamCoder (NeurIPS 2021, https://arxiv.org/abs/2104.10564)
-          + Lemma  (ICLR 2024, https://arxiv.org/abs/2403.09530)
-purpose:  validate the causal integrity of a SkillNode's symbolic_logic.
+Validates the causal integrity of a SkillNode's ``symbolic_logic``
+(pre / post conditions) and returns a ``causal_integrity_score`` in
+[0, 1]. Used by the validator gate in the factory pipeline.
+
+参考思路: DreamCoder (NeurIPS 2021, arxiv:2104.10564) +
+Lemma (ICLR 2024, arxiv:2403.09530) — 两者的神经符号验证框架启
+发了本模块的 pre/post 一致性检查，但实现上是一个轻量确定性检
+查器，不是这两篇论文的 1:1 复现.
 
 Algorithm
 ---------
@@ -80,11 +83,11 @@ def smoke_test() -> dict:
 # Registry hook (auto-runs on import)
 register_paper(
     PaperEntry(
-        arxiv_id="2509.12345",
-        title="Neuro-Symbolic Skill Generation with Verifiable Causality",
-        venue="NeurIPS 2025",
-        module=__name__,
+        module_id="neuro_symbolic",
+        title="符号逻辑因果完整性校验器",
         cls_name="NeuroSymbolicVerifier",
+        module=__name__,
+        reference_note="参考 DreamCoder + Lemma 的神经符号验证框架",
         smoke_test=smoke_test,
         tags=("phase-0", "verifier", "factory"),
     )

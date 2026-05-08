@@ -22,11 +22,11 @@ from sf3.papers.spc_net import smoke_test as spc_smoke
 
 
 @pytest.mark.parametrize(
-    "arxiv_id",
-    ["2502.03281", "2502.12082", "2509.04321", "2503.00078",
-     "2510.00231", "2509.10987", "2511.00099"],
+    "module_id",
+    ["dca", "mudd_former", "deepseek_mhc", "mosa",
+     "seer_attention", "sparge_attn", "spc_net"],
 )
-def test_caf_paper_registered(arxiv_id: str) -> None:
+def test_caf_paper_registered(module_id: str) -> None:
     # Touching modules above triggered the registration side effects.
     from sf3.papers import (  # noqa: F401  # noqa: F401
         dca,
@@ -38,7 +38,23 @@ def test_caf_paper_registered(arxiv_id: str) -> None:
         spc_net,
     )
 
-    assert arxiv_id in PAPER_REGISTRY
+    assert module_id in PAPER_REGISTRY
+
+
+def test_caf_verified_papers_have_real_arxiv() -> None:
+    """Step 12.1 invariant: only DCA + MUDDFormer carry a real
+    ``arxiv_id``; the other 5 CAF modules are inspired-by and must
+    not claim a paper."""
+    assert PAPER_REGISTRY["dca"].arxiv_id == "2502.06785"
+    assert PAPER_REGISTRY["mudd_former"].arxiv_id == "2502.12082"
+    for inspired_by in (
+        "deepseek_mhc",
+        "mosa",
+        "seer_attention",
+        "sparge_attn",
+        "spc_net",
+    ):
+        assert PAPER_REGISTRY[inspired_by].arxiv_id is None
 
 
 # ---------------------------------------------------------------------------

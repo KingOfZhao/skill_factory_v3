@@ -1,9 +1,13 @@
-"""papers/llm_program_synth.py — LLM Program Synthesis (ICML 2025 candidate).
+"""papers/llm_program_synth.py — LLM 程序合成 4 步循环.
 
-arxiv:    2510.06789  (plan §7.4 fixture)
-fallback: DreamCoder (NeurIPS 2021) + Reflexion (NeurIPS 2023, 2303.11366)
-purpose:  4-step plan-synthesize-verify-repair loop that builds a candidate
-          skill program from a natural-language spec.
+A 4-step plan → synthesize → verify → repair loop that turns a
+natural-language spec into a candidate skill program. The offline
+variant here is deterministic and uses a beam-of-templates instead
+of a real LLM call.
+
+参考思路: DreamCoder (NeurIPS 2021, arxiv:2104.10564) +
+Reflexion (NeurIPS 2023, arxiv:2303.11366) — 两者的“合成 + 反思”思路
+启发了本循环.
 
 The implementation here is the offline / deterministic variant — the real
 LLM-driven version lives in ``factory.llm_synth`` (Sprint 3) where it calls
@@ -60,11 +64,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2510.06789",
-        title="LLM Program Synthesis via Compositional Self-Improvement",
-        venue="ICML 2025",
-        module=__name__,
+        module_id="llm_program_synth",
+        title="LLM 程序合成 4 步循环 (plan/synthesize/verify/repair)",
         cls_name="LLMProgramSynthesizer",
+        module=__name__,
+        reference_note="参考 DreamCoder + Reflexion 的合成 + 反思思路",
         smoke_test=smoke_test,
         tags=("phase-0", "factory", "synthesis"),
     )

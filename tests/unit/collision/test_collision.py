@@ -38,22 +38,20 @@ def _node(id_: str, *, signal: float = 0.5, candidates: list[str] | None = None,
 
 
 @pytest.mark.parametrize(
-    "module, arxiv_id",
-    [
-        ("surgical_rewrite", "2503.11203"),
-        ("asg_si", "2509.07654"),
-        ("dean", "2602.09988"),
-        ("ell", "2511.07700"),
-    ],
+    "module_id",
+    ["surgical_rewrite", "asg_si", "dean", "ell"],
 )
-def test_collision_paper_smoke(module: str, arxiv_id: str) -> None:
-    mod = __import__(f"sf3.papers.{module}", fromlist=["smoke_test"])
+def test_collision_paper_smoke(module_id: str) -> None:
+    mod = __import__(f"sf3.papers.{module_id}", fromlist=["smoke_test"])
     out = mod.smoke_test()
     assert isinstance(out, dict) and out
 
     from sf3.papers import PAPER_REGISTRY
 
-    assert arxiv_id in PAPER_REGISTRY
+    entry = PAPER_REGISTRY.get(module_id)
+    assert entry is not None
+    # Step 12.1 — none of these are 1:1 paper reproductions.
+    assert entry.arxiv_id is None
 
 
 # ---------------------------------------------------------------------------

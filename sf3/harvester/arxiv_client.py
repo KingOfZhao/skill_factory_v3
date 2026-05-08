@@ -42,13 +42,20 @@ def _is_offline() -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Bundled fixture papers (offline mode + Sprint 2 phase-0 verification)
+# Bundled fixture papers — offline mode + Sprint 2 phase-0 verification.
+#
+# IMPORTANT: every entry below is a TEST FIXTURE — NOT A REAL PAPER.
+# The `arxiv_id` values use the obviously-impossible `9999.000X` form
+# precisely so they cannot be confused with a live arxiv ID. Abstracts
+# and titles are realistic-sounding scaffolding for harvester smoke
+# tests; do NOT cite them anywhere.
 # ---------------------------------------------------------------------------
 
 _FIXTURE_PAPERS: list[ArxivCandidate] = [
     ArxivCandidate(
-        arxiv_id="2509.12345",
-        title="Neuro-Symbolic Skill Generation with Verifiable Causality",
+        # TEST FIXTURE — NOT A REAL PAPER
+        arxiv_id="9999.00001",
+        title="[fixture] Neuro-Symbolic Skill Generation with Verifiable Causality",
         abstract=(
             "We present a neuro-symbolic framework that pairs differentiable "
             "embeddings with first-order logic constraints to generate skills "
@@ -58,11 +65,12 @@ _FIXTURE_PAPERS: list[ArxivCandidate] = [
         authors=["A. Chen", "B. Liu"],
         categories=["cs.AI", "cs.LG"],
         published_at=datetime(2025, 9, 12),
-        pdf_url="https://arxiv.org/pdf/2509.12345",
+        pdf_url="https://arxiv.org/pdf/9999.00001",
     ),
     ArxivCandidate(
-        arxiv_id="2510.06789",
-        title="LLM Program Synthesis via Compositional Self-Improvement",
+        # TEST FIXTURE — NOT A REAL PAPER
+        arxiv_id="9999.00002",
+        title="[fixture] LLM Program Synthesis via Compositional Self-Improvement",
         abstract=(
             "An LLM-based program-synthesis loop that uses reflexion + tool-use "
             "+ chain-of-thought to iteratively repair generated programs. "
@@ -71,11 +79,12 @@ _FIXTURE_PAPERS: list[ArxivCandidate] = [
         authors=["C. Wong"],
         categories=["cs.AI", "cs.LG", "cs.CL"],
         published_at=datetime(2025, 10, 6),
-        pdf_url="https://arxiv.org/pdf/2510.06789",
+        pdf_url="https://arxiv.org/pdf/9999.00002",
     ),
     ArxivCandidate(
-        arxiv_id="2511.02468",
-        title="SkillGraph Construction from Procedural Text",
+        # TEST FIXTURE — NOT A REAL PAPER
+        arxiv_id="9999.00003",
+        title="[fixture] SkillGraph Construction from Procedural Text",
         abstract=(
             "We extract skill nodes and edges from procedural text and run "
             "PageRank to estimate domain centrality. Our SkillGraph achieves "
@@ -84,11 +93,12 @@ _FIXTURE_PAPERS: list[ArxivCandidate] = [
         authors=["D. Park", "E. Suzuki"],
         categories=["cs.AI", "cs.CL"],
         published_at=datetime(2025, 11, 2),
-        pdf_url="https://arxiv.org/pdf/2511.02468",
+        pdf_url="https://arxiv.org/pdf/9999.00003",
     ),
     ArxivCandidate(
-        arxiv_id="2511.13579",
-        title="Subgraph Collision: Detecting Conflicts and Merges in SkillGraphs",
+        # TEST FIXTURE — NOT A REAL PAPER
+        arxiv_id="9999.00004",
+        title="[fixture] Subgraph Collision: Detecting Conflicts and Merges in SkillGraphs",
         abstract=(
             "We detect overlapping subgraphs in a SkillGraph and apply a "
             "Surgical-Rewrite policy when conflict ≥ 0.3 and overlap ≥ 0.6. "
@@ -97,7 +107,7 @@ _FIXTURE_PAPERS: list[ArxivCandidate] = [
         authors=["F. Wang"],
         categories=["cs.AI", "cs.LG"],
         published_at=datetime(2025, 11, 13),
-        pdf_url="https://arxiv.org/pdf/2511.13579",
+        pdf_url="https://arxiv.org/pdf/9999.00004",
     ),
 ]
 

@@ -119,20 +119,23 @@ def test_extract_rvf_returns_at_least_one_when_one_scanner_works(
 
 
 @pytest.mark.parametrize(
-    "module, arxiv_id",
+    "module_id",
     [
-        ("memory_self_regen", "2502.07811"),
-        ("mesu_replay", "2503.05544"),
-        ("lq_neg_partition", "2602.00012"),
-        ("condns", "2602.04567"),
-        ("sliding_attn_kg", "2510.04321"),
+        "memory_self_regen",
+        "mesu_replay",
+        "lq_neg_partition",
+        "condns",
+        "sliding_attn_kg",
     ],
 )
-def test_rvf_paper_smoke(module: str, arxiv_id: str) -> None:
-    mod = __import__(f"sf3.papers.{module}", fromlist=["smoke_test"])
+def test_rvf_paper_smoke(module_id: str) -> None:
+    mod = __import__(f"sf3.papers.{module_id}", fromlist=["smoke_test"])
     out = mod.smoke_test()
     assert isinstance(out, dict) and out
 
     from sf3.papers import PAPER_REGISTRY
 
-    assert arxiv_id in PAPER_REGISTRY
+    entry = PAPER_REGISTRY.get(module_id)
+    assert entry is not None
+    # Step 12.1 — none of these are 1:1 paper reproductions.
+    assert entry.arxiv_id is None

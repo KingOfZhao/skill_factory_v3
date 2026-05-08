@@ -1,8 +1,11 @@
-"""papers/mosa.py — MoSA (Mixture of Sparse Attention, ICML 2025).
+"""papers/mosa.py — Top-k 稀疏路由器.
 
-Top-k sparse routing across attention experts: ``k_values`` controls how
-many experts get a vote for each token / SkillNode. Used by
-``caf/layer1_sparse.py`` (Sprint 4).
+Given a list of expert / skill scores, returns the indices of the
+top-K. Used by ``caf/layer1_sparse.py`` to gate which experts get
+to vote on each SkillNode.
+
+参考思路: MoSA (Mixture of Sparse Attention) — 混合稀疏专家的思路
+启发了本模块, 实现上是一个轻量 top-K 选择器.
 """
 
 from __future__ import annotations
@@ -30,11 +33,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2503.00078",
-        title="MoSA: Mixture of Sparse Attention",
-        venue="ICML 2025",
-        module=__name__,
+        module_id="mosa",
+        title="Top-k 稀疏路由器",
         cls_name="MoSARouter",
+        module=__name__,
+        reference_note="参考 MoSA 的混合稀疏专家思路",
         smoke_test=smoke_test,
         tags=("caf", "sparse", "layer1"),
     )

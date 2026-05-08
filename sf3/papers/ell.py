@@ -1,9 +1,11 @@
-"""papers/ell.py — ELL 2025 (Evolved Lifelong Learning).
+"""papers/ell.py — 终身学习 CAF 阈值调节器 (信号 EMA).
 
-arxiv: 2511.07700
-purpose: RL-style hyper-param tuning of CAF over long horizons; this stub
-         keeps a moving-average of `signal_weight` and outputs a delta to
-         apply to the CAF threshold next epoch.
+Keeps a moving-average of ``signal_weight`` and outputs a delta to
+apply to the CAF threshold next epoch. Used as a long-horizon
+hyper-parameter tuning signal.
+
+参考思路: ELL (Evolved Lifelong Learning) 的 RL-style 长程超参调
+优思路 — 本模块采用一个轻量 EMA 调节器, 不是论文复现.
 """
 
 from __future__ import annotations
@@ -35,11 +37,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2511.07700",
-        title="Evolved Lifelong Learning (ELL)",
-        venue="arxiv 2025",
-        module=__name__,
+        module_id="ell",
+        title="终身学习 CAF 阈值调节器 (信号 EMA)",
         cls_name="ELLLog",
+        module=__name__,
+        reference_note="参考 ELL 的 RL-style 长程超参调优思路",
         smoke_test=smoke_test,
         tags=("lifelong", "rl"),
     )

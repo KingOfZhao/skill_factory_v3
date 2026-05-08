@@ -1,4 +1,11 @@
-"""papers/seer_attention.py — SeerAttention (NeurIPS 2025) — gated attention."""
+"""papers/seer_attention.py — 阈值过滤门控.
+
+A simple score-threshold filter that drops items whose score is below
+the gate. Used by ``caf/layer2_gate.py``.
+
+参考思路: SeerAttention 的预测式门控思路 — 本模块只取其“阈值
+以下丟弃”的一个简化干骨.
+"""
 
 from __future__ import annotations
 
@@ -22,11 +29,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2510.00231",
-        title="SeerAttention: Predictive Gating",
-        venue="NeurIPS 2025",
-        module=__name__,
+        module_id="seer_attention",
+        title="阈值过滤门控",
         cls_name="SeerGate",
+        module=__name__,
+        reference_note="参考 SeerAttention 的预测式门控思路",
         smoke_test=smoke_test,
         tags=("caf", "attention", "layer2"),
     )

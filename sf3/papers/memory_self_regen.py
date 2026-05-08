@@ -1,8 +1,11 @@
-"""papers/memory_self_regen.py — Memory Self-Regeneration (2025).
+"""papers/memory_self_regen.py — 记忆嵌入再生成器.
 
-arxiv: 2502.07811
-purpose: regenerate semantic embeddings (short_term / long_term) from a
-         stored fragment so degraded waste can be revived.
+Regenerates semantic embeddings (``short_term`` / ``long_term``)
+from a stored RVF fragment so degraded waste can be revived back
+into the active corpus.
+
+参考思路: 记忆自再生这一认知论领域的常见思路 — 本模块
+采用一个轻量确定性嵌入拼接实现, 不是某一篇论文的复现.
 """
 
 from __future__ import annotations
@@ -37,11 +40,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2502.07811",
-        title="Memory Self-Regeneration",
-        venue="arxiv 2025",
-        module=__name__,
+        module_id="memory_self_regen",
+        title="记忆嵌入再生成器",
         cls_name="MemorySelfRegenerator",
+        module=__name__,
+        reference_note="参考记忆自再生的认知思路, 无单一论文对应",
         smoke_test=smoke_test,
         tags=("rvf", "metaphor", "structural"),
     )

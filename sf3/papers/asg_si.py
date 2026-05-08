@@ -1,8 +1,12 @@
-"""papers/asg_si.py — ASG-SI verifier-auditor (2025).
+"""papers/asg_si.py — 审计证据生成器 (P1 backfill).
 
-arxiv: 2509.07654
-purpose: produce the AuditEvidence P1 backfill (input_embedding_hash,
-         feature_extraction_log, weight_computation, routing_decision).
+Produces an :class:`~sf3.schema.AuditEvidence` record covering the
+``input_embedding_hash`` / ``feature_extraction_log`` /
+``weight_computation`` / ``routing_decision`` quad. Used by the
+collision pipeline to leave an audit trail.
+
+参考思路: ASG-SI 的验证-审计思路 — 本模块采用一个轻量确
+定性审计证据构造器, 不是某一篇论文的复现.
 """
 
 from __future__ import annotations
@@ -45,11 +49,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2509.07654",
-        title="ASG-SI Verifier-Auditor",
-        venue="arxiv 2025",
-        module=__name__,
+        module_id="asg_si",
+        title="审计证据生成器 (P1 backfill)",
         cls_name="ASGSIVerifier",
+        module=__name__,
+        reference_note="参考 ASG-SI 的验证-审计思路",
         smoke_test=smoke_test,
         tags=("collision", "audit"),
     )

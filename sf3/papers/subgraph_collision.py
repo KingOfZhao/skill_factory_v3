@@ -1,10 +1,11 @@
-"""papers/subgraph_collision.py — Subgraph Collision Detection (ICML 2025 candidate).
+"""papers/subgraph_collision.py — 子图碰撞检测器.
 
-arxiv:    2511.13579  (plan §7.4 fixture)
-fallback: simplified Jaccard-overlap collision detector (paper §7.4.3).
-purpose:  given two SkillNodes, decide collision → {merge, split, rewrite,
-          reject} based on overlap & conflict thresholds (plan §6.5.4 +
-          `llm/prompts/collision_judge.md`).
+Given two SkillNodes, decides collision action →
+{merge, split, rewrite, reject} based on Jaccard overlap and
+conflict thresholds (plan §6.5.4 + ``llm/prompts/collision_judge.md``).
+
+参考思路: 子图重叠分析是知识图谱领域的标准手法, 本实现采用
+轻量阈值决策而不是某一篇论文的复现.
 
 Thresholds (plan §6.5.4):
   overlap > 0.6  AND conflict > 0.3  → rewrite (surgical_rewrite)
@@ -98,11 +99,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2511.13579",
-        title="Subgraph Collision Detection in Knowledge Graphs",
-        venue="ICML 2025",
-        module=__name__,
+        module_id="subgraph_collision",
+        title="子图碰撞检测器 (Jaccard 重叠 + 冲突阈值决策)",
         cls_name="SubgraphCollisionDetector",
+        module=__name__,
+        reference_note="参考 KG 子图重叠分析的标准手法",
         smoke_test=smoke_test,
         tags=("phase-0", "collision"),
     )

@@ -1,8 +1,11 @@
-"""papers/sliding_attn_kg.py — Sliding-Attention Knowledge Graph (2025).
+"""papers/sliding_attn_kg.py — 短窗口注意力知识图索引.
 
-arxiv: 2510.04321
-purpose: short-window attention over a metaphor knowledge-graph index for
-         metaphor-RVF activation (paper: memory_self_regen complementary).
+A sliding-window attention scorer over a metaphor knowledge-graph
+index. Used by the metaphor-RVF activation step (complements
+:mod:`sf3.papers.memory_self_regen`).
+
+参考思路: 短窗口注意力在 KG 上的常见应用 — 本模块采用
+一个轻量实现, 无单一论文对应.
 """
 
 from __future__ import annotations
@@ -37,11 +40,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2510.04321",
-        title="Sliding-Attention Knowledge Graph",
-        venue="arxiv 2025",
-        module=__name__,
+        module_id="sliding_attn_kg",
+        title="短窗口注意力知识图索引",
         cls_name="SlidingAttnKG",
+        module=__name__,
+        reference_note="参考短窗口注意力在 KG 上的应用",
         smoke_test=smoke_test,
         tags=("rvf", "metaphor", "kg"),
     )

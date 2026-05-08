@@ -38,25 +38,32 @@ from sf3.papers.subgraph_collision import (
 
 
 @pytest.mark.parametrize(
-    "arxiv_id, cls_name",
+    "module_id, cls_name",
     [
-        ("2509.12345", "NeuroSymbolicVerifier"),
-        ("2510.06789", "LLMProgramSynthesizer"),
-        ("2511.02468", "SkillGraphBuilder"),
-        ("2511.13579", "SubgraphCollisionDetector"),
+        ("neuro_symbolic", "NeuroSymbolicVerifier"),
+        ("llm_program_synth", "LLMProgramSynthesizer"),
+        ("skill_graph", "SkillGraphBuilder"),
+        ("subgraph_collision", "SubgraphCollisionDetector"),
     ],
 )
-def test_phase0_paper_registered(arxiv_id: str, cls_name: str) -> None:
-    entry = PAPER_REGISTRY.get(arxiv_id)
-    assert entry is not None, f"missing arxiv_id {arxiv_id}"
+def test_phase0_paper_registered(module_id: str, cls_name: str) -> None:
+    entry = PAPER_REGISTRY.get(module_id)
+    assert entry is not None, f"missing module_id {module_id}"
     assert entry.cls_name == cls_name
     assert "phase-0" in entry.tags
+    # Phase-0 modules are inspired-by, not 1:1 — no real arxiv claim.
+    assert entry.arxiv_id is None
 
 
 def test_list_papers_includes_all_phase0() -> None:
-    arxiv_ids = {p.arxiv_id for p in list_papers()}
-    for needed in ("2509.12345", "2510.06789", "2511.02468", "2511.13579"):
-        assert needed in arxiv_ids
+    module_ids = {p.module_id for p in list_papers()}
+    for needed in (
+        "neuro_symbolic",
+        "llm_program_synth",
+        "skill_graph",
+        "subgraph_collision",
+    ):
+        assert needed in module_ids
 
 
 # ---------------------------------------------------------------------------

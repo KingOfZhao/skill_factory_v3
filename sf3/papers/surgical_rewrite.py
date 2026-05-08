@@ -1,7 +1,11 @@
-"""papers/surgical_rewrite.py — Surgical Knowledge Rewrite (2025).
+"""papers/surgical_rewrite.py — 外科式碰撞回路重写器.
 
-arxiv: 2503.11203
-purpose: surgically rewrite a colliding circuit instead of full retraining.
+Given a colliding circuit (set of edges flagged by the collision
+detector), produces a minimal rewrite plan that adjusts only the
+offending edges instead of triggering a full retrain.
+
+参考思路: 外科式知识编辑在避免全量重训上的思路 — 本模块
+采用一个轻量补丁生成器, 不是某一篇论文的复现.
 """
 
 from __future__ import annotations
@@ -38,11 +42,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2503.11203",
-        title="Surgical Knowledge Rewrite",
-        venue="arxiv 2025",
-        module=__name__,
+        module_id="surgical_rewrite",
+        title="外科式碰撞回路重写器",
         cls_name="SurgicalRewriter",
+        module=__name__,
+        reference_note="参考外科式知识编辑避免全量重训的思路",
         smoke_test=smoke_test,
         tags=("collision", "rewrite"),
     )

@@ -1,4 +1,12 @@
-"""papers/condns.py — ConDNS (2026) — difficulty-aware contrastive curriculum."""
+"""papers/condns.py — 难度感知对比课程分层器.
+
+Stratifies a stream of difficulty scores into N bands using a
+logarithmic schedule, so the trainer can graduate through easy→hard
+negatives.
+
+参考思路: ConDNS 的难度感知负采样思路 — 本模块采用一个简化
+的对数分层公式, 不是论文复现.
+"""
 
 from __future__ import annotations
 
@@ -35,11 +43,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2602.04567",
-        title="ConDNS — Contrastive Difficulty Negative Sampling",
-        venue="arxiv 2026",
-        module=__name__,
+        module_id="condns",
+        title="难度感知对比课程分层器",
         cls_name="ConDNSDifficulty",
+        module=__name__,
+        reference_note="参考 ConDNS 的难度感知负采样思路",
         smoke_test=smoke_test,
         tags=("rvf", "contrastive", "curriculum"),
     )

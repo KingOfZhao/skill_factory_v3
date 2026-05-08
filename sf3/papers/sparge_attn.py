@@ -1,4 +1,12 @@
-"""papers/sparge_attn.py — SpargeAttn (2025) — channel-level sparse routing."""
+"""papers/sparge_attn.py — 通道轮询稀疏路由器.
+
+Distributes a list of items round-robin into N channels. Used by
+``caf/layer3_router.py`` to fan out SkillNodes across attention
+channels.
+
+参考思路: SpargeAttn 的通道级稀疏路由思路 — 本模块采用
+轮询路由这一简化变体.
+"""
 
 from __future__ import annotations
 
@@ -24,11 +32,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2509.10987",
-        title="SpargeAttn: Sparse Channel Routing",
-        venue="arxiv 2025",
-        module=__name__,
+        module_id="sparge_attn",
+        title="通道轮询稀疏路由器",
         cls_name="SparseRouter",
+        module=__name__,
+        reference_note="参考 SpargeAttn 的通道级稀疏路由思路",
         smoke_test=smoke_test,
         tags=("caf", "sparse", "layer3"),
     )

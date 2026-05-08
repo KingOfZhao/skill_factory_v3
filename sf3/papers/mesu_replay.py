@@ -1,4 +1,11 @@
-"""papers/mesu_replay.py — MESU 2025 — replay buffer for RVF fragments."""
+"""papers/mesu_replay.py — 回放缓冲区 (RVF fragment 队列采样).
+
+A bounded FIFO buffer of RVF fragments with random sampling. Used
+by the RVF re-injection pipeline.
+
+参考思路: MESU 的内存高效采样思路 — 本模块是一个轻量环形缓
+冲区, 不是论文实现的 1:1 复现.
+"""
 
 from __future__ import annotations
 
@@ -39,11 +46,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2503.05544",
-        title="MESU — Memory-Efficient Sampling Update",
-        venue="arxiv 2025",
-        module=__name__,
+        module_id="mesu_replay",
+        title="回放缓冲区 (RVF fragment 队列采样)",
         cls_name="MESUReplayBuffer",
+        module=__name__,
+        reference_note="参考 MESU 的内存高效采样思路",
         smoke_test=smoke_test,
         tags=("rvf", "structural", "replay"),
     )

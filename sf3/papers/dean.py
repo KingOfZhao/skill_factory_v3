@@ -1,7 +1,13 @@
-"""papers/dean.py — DEAN 2026 (Dynamic Expiration of Aging Nodes).
+"""papers/dean.py — 节点时效评分模块.
 
-arxiv: 2602.09988
-purpose: time-decay + auto-expire for stale skills / wastes.
+Decides whether a node should expire based on its age and current
+``signal_weight``. Surfaces ``auto_expire_at`` on
+:class:`~sf3.schema.SkillNode`.
+
+参考思路: DEAN (Dynamic Expiration of Aging Nodes) — the
+"time-decay + signal-floor" rule comes from this idea, but the
+implementation here is a deterministic threshold check, not a 1:1
+re-implementation of any specific paper.
 
 Plan §11 metric #8: ≥ 60% / quarter waste-expiry rate.
 """
@@ -60,11 +66,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2602.09988",
-        title="DEAN — Dynamic Expiration of Aging Nodes",
-        venue="arxiv 2026",
-        module=__name__,
+        module_id="dean",
+        title="节点时效评分模块",
         cls_name="DEANExpiry",
+        module=__name__,
+        reference_note="参考 DEAN 的时间衰减 + 信号下限思路",
         smoke_test=smoke_test,
         tags=("collision", "lifecycle", "dean"),
     )

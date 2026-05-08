@@ -1,10 +1,10 @@
-"""papers/skill_graph.py — SkillGraph Construction (ICML 2025 candidate).
+"""papers/skill_graph.py — SkillGraph PageRank 中心度计算.
 
-arxiv:    2511.02468  (plan §7.4 fixture)
-fallback: NetworkX standard PageRank (no paper needed; used when the candidate
-          arxiv_id can't be verified by ``scripts/verify_paper.py``).
-purpose:  build a directed graph of SkillNode → SkillNode edges and compute
-          PageRank centrality (`SkillNode.domain_centrality`).
+Builds a directed graph of SkillNode → SkillNode edges and computes
+PageRank centrality, surfaced as
+:attr:`~sf3.schema.SkillNode.domain_centrality`. Implementation uses
+NetworkX's standard PageRank — no specific paper is being
+reproduced here; it's a stock graph-centrality computation.
 
 Implementation
 --------------
@@ -79,11 +79,11 @@ from sf3.papers._registry import PaperEntry, register_paper  # noqa: E402
 
 register_paper(
     PaperEntry(
-        arxiv_id="2511.02468",
-        title="SkillGraph Construction from Procedural Text",
-        venue="ICML 2025",
-        module=__name__,
+        module_id="skill_graph",
+        title="SkillGraph PageRank 中心度计算",
         cls_name="SkillGraphBuilder",
+        module=__name__,
+        reference_note="使用 NetworkX 标准 PageRank, 无单一论文对应",
         smoke_test=smoke_test,
         tags=("phase-0", "graph", "centrality"),
     )

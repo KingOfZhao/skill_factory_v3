@@ -1,19 +1,34 @@
 # skill_factory_v3
 
-> **AGI cognitive self-consistency operating system.**
-> Single binary (`sf3`), single Pydantic SkillNode schema, vertical integration:
-> *paper harvest → neuro-symbolic skill generation → 4-layer attention residual filter → collision emergence → NAS persistence.*
+> **认知节点网络的构建与演化引擎.**
+>
+> 它接收自然语言描述的可操作能力, 通过结构化验证、废料回收、跨域碰撞,
+> 持续生产和强化可用的 `SkillNode`, 最终构成一个随使用自动生长、不因人类个
+> 体局限而停滞的认知积累系统.
 
 [![CI](https://github.com/KingOfZhao/skill_factory_v3/actions/workflows/test.yml/badge.svg)](https://github.com/KingOfZhao/skill_factory_v3/actions/workflows/test.yml)
 [![release](https://img.shields.io/github/v/release/KingOfZhao/skill_factory_v3?include_prereleases)](https://github.com/KingOfZhao/skill_factory_v3/releases)
 [![python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](https://www.python.org/)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
-[![papers](https://img.shields.io/badge/papers-20%20%E2%9C%93-purple)](sf3/papers/)
-[![sprints](https://img.shields.io/badge/sprints-8%2F8%20done-success)](#sprint-roadmap-16-weeks-of-plan)
+[![tests](https://img.shields.io/badge/tests-373%20passing-success)](#testing)
 
-A **theory-driven**, **vertically integrated** skill factory that turns research papers and natural-language prompts into validated, queryable, conflict-free `SkillNode`s — with first-class support for residual fragment recovery, collision-based emergence detection, and DEAN-style life-cycle management. Implements 20 algorithms 1-to-1 from recent NeurIPS / ICML / arxiv papers.
+## What this is
 
-> **Status**: Sprint 1-8 (16 weeks of plan) **all delivered** — 219 / 219 tests pass in 6.6 s. Demo: a real-world Windsurf workflow (`figma-to-flutter.md`, 192 lines) was ingested + analyzed + optimized + split into 4 atomic SkillNodes in **12.7 ms total**.
+Three problems this engine targets:
+
+1. **碎片化** — 人积累的经验和工具使用习惯散落在脑子里, 用完就忘, 无法复
+   用, 无法传递. `sf3` 把这些变成可检索、可调用的结构化节点.
+2. **质量退化** — 堆积的知识越来越多但越来越乱, 早期的强信号被后期的噪声淹没.
+   ARE 机制确保优质语料持续放大, 废料中有价值的部分被回收而不是丢弃.
+3. **边界僵化** — 人类受寿命、精力、领域限制, 认知边界难以突破. `sf3` 通过跨域
+   碰撞和涌现, 在已知节点的交叉处生成人类个体无法单独产生的新认知.
+
+具体使用场景、适用人群、如何判断它是否在帮忙 — 见 [`docs/USAGE.md`](docs/USAGE.md).
+
+> **Status**: Sprint 1–11 已交付 (`373 / 373` tests pass in ~7 s). Sprint 12
+> 是一轮战略重构: 拆 SkillNode 上帝对象, 清理伪 arxiv 引用, 合并 CAF 四
+> 层到单一 WeightedFilter, 补端到端集成测试. 各子步详见
+> `analysis_runs/step12_*_predecisions.md` 与同名 close log.
 >
 > **Plan**: `~/.windsurf/plans/are-os-v3-implementation-25a40c.md` (1559 lines, v3.2 with integrated remediation).
 
@@ -31,12 +46,17 @@ sf3 --help                                      # CLI tour
 sf3 skill new --topic "attention residuals"     # generate a SkillNode
 sf3 doctor --llm                                # probe LLM providers
 sf3 doctor --go-no-go                           # 14-metric audit
+sf3 doctor --edges --diff                       # ARE edge store + diff vs last snapshot
+sf3 doctor --node SK-XXXXXX                     # one-node neighbourhood drill-down
 
 # Optimize a SkillNode (factory ContentOptimizer + signal)
 sf3 skill opt SK-XXXXXX --deep --json
 
-# Run all 219 tests
-pytest -q
+# Reflect on the whole corpus (DAG-aware order, Sprint 11.1)
+sf3 skill reflect --all --order topo_asc
+
+# Run the test suite
+pytest -q                                       # 373 / 373 in ~7 s
 ```
 
 ## Demo: ingest + analyze + optimize + split a real-world Windsurf workflow
@@ -69,98 +89,99 @@ L2 Compute:        torch | sentence-transformers | faiss-cpu | sqlmodel | LLM pr
 L1 Storage:        LocalFS (default) | NAS (fnos primary, smb fallback) | 1MB ShardManager
 ```
 
-## Sprint roadmap (16 weeks of plan)
+## Sprint roadmap
 
-| Sprint | Status | Key deliverable | Acceptance |
-|---:|---|---|---|
-| 1 | ✅ done | `schema/skill_node.py` + CLI skeleton + 71 tests | `sf3 skill new` → valid SkillNode; P0 100% pass |
-| 2 | ✅ done | paper harvester + auto-fallback (DeepSeek/Ollama/Mock) + arxiv verify | 4 phase-0 papers verified; ≥30 papers ingested |
-| 3 | ✅ done | async neuro-symbolic generator + LifecycleOrchestrator + 4 papers | `validation_score` latency < 500 ms |
-| 4 | ✅ done | CAF 4-layer async pipeline + 7 papers (DCA/MUDD/mHC/MoSA/Seer/Sparge/SPCNet) | 100 SkillNodes < 2 s parallel |
-| 5 | ✅ done | RVF extractor (3 types) + retry/degrade + 5 papers | 100 wastes pass within 3 retries |
-| 6 | ✅ done | sharded collision engine + Auditor + DEAN + 4 papers | 100 collisions, no lock conflict |
-| 7 | ✅ done | ShardManager dynamic rebalance + legacy migrator | shards stay < 1.5 MB; auto-split + audit-trail |
-| 8 | ✅ done | orchestrator + 14 metrics + Go/No-Go cron + ELL | 14-metric `sf3 doctor --go-no-go` lands |
-
-Plus a **Sprint 3+ enhancement** (post-plan): factory-level `ContentOptimizer` (`sf3/factory/content_optimizer.py`) + `sf3 skill opt --deep` CLI.
+| Sprint | Status | Key deliverable |
+|---:|---|---|
+| 1 | ✅ done | `schema/skill_node.py` + CLI skeleton |
+| 2 | ✅ done | paper harvester + auto-fallback LLM stack |
+| 3 | ✅ done | async generator + LifecycleOrchestrator |
+| 4 | ✅ done | CAF 4-layer async pipeline |
+| 5 | ✅ done | RVF extractor (3 types) + retry/degrade |
+| 6 | ✅ done | sharded collision engine + auditor + lifecycle |
+| 7 | ✅ done | ShardManager dynamic rebalance + legacy migrator |
+| 8 | ✅ done | orchestrator + 14 metrics + Go/No-Go cron |
+| 9 | ✅ done | factory-level `ContentOptimizer` + `sf3 skill opt --deep` |
+| 10 | ✅ done | meta_skill + lock:* tags + EdgeIndex + `sf3 doctor --edges` |
+| 11 | ✅ done | DAG-aware reflect ordering + `--edges --diff` + `--node` |
+| 12 | 🔄 in progress | strategic refactor: arxiv cleanup / SkillNode split / e2e tests / WeightedFilter |
 
 ## Module map
 
 ```
 sf3/
-├── cli/              L5 — typer app + 8 subcommands (skill / paper / caf / rvf / collide / nas / doctor / status)
-├── schema/           L3 — single source of truth (Pydantic v2 SkillNode + WasteCorpusEntry)
+├── cli/              L5 — typer app + subcommands (skill / paper / caf / rvf / collide / nas / doctor / status)
+├── schema/           L3 — single source of truth (Pydantic v2 SkillNode + NetworkEdge + WasteCorpusEntry)
 ├── llm/              L2 — 7-provider abstraction (DeepSeek/Ollama/OpenAI/Anthropic/GLM/Qwen/Mock) + auto-fallback
-├── papers/           L4 — 20 papers, 1-to-1 algorithm implementations + smoke registry
-├── caf/              L4 — Corpus Attention Filter (4 async layers)
+├── papers/           L4 — algorithm modules grouped by pipeline stage; see registry policy below
+├── caf/              L4 — Corpus Attention Filter (4 async layers; Sprint 12 will collapse to one WeightedFilter)
 ├── rvf/              L4 — Residual Valid Fragment recovery (structural / contrastive / metaphor + retry-degrade)
 ├── attention/        L4 — multiway / cross / mhc-constraint primitives
-├── collision/        L4 — sharded engine + ASGSI auditor + DEAN expirer + surgical-rewrite
-├── factory/          L4 — generate / lifecycle / content_optimizer / llm_synth / skill_graph_build
+├── collision/        L4 — sharded engine + auditor + lifecycle expirer + surgical-rewrite
+├── factory/          L4 — generate / lifecycle / content_optimizer / llm_synth / edge_doctor / node_inspector
 ├── lifelong/         L4 — ELL controller (papers/ell)
-├── harvester/        L4 — arxiv + DeepSeek + offline-fixture paper-to-skill
+├── harvester/        L4 — arxiv client + offline fixtures + paper-to-skill
 ├── orchestrator/     L4 — full-flow DAG + 14 metrics + Go/No-Go
-└── storage/          L1 — LocalFS / fnOS / SMB + NASRouter (3-tier degrade) + SQLiteIndex + ShardManager
+└── storage/          L1 — LocalFS / fnOS / SMB + NASRouter + SQLiteIndex + EdgeIndex + ShardManager
 
-analysis_runs/        — real-world demo (figma-to-flutter ingest + optimize + split)
-scripts/              — verify_paper / verify_phase0 / migrate_legacy_nodes / cron_metrics
-tests/                — 219 unit tests (Sprint 1-8 + ContentOptimizer)
+analysis_runs/        — real-world demo + per-sprint close logs + ARE round reports
+scripts/              — verify_phase0 / migrate_legacy_nodes / cron_metrics
+tests/                — unit tests across Sprint 1–11
 ```
 
-## Implemented papers (20 / 20)
+## Algorithm modules (`sf3/papers/`)
 
-Each paper lives at `sf3/papers/<id>.py` with a `register_paper(...)` hook + a `smoke_test()` callable that the test suite asserts on.
+Each module under `sf3/papers/` implements a small algorithm used
+somewhere in the factory pipeline (CAF / RVF / Collision / Lifelong)
+and registers itself with a canonical `module_id` via
+`sf3/papers/_registry.py`.
 
-| Phase | Paper | arxiv | Module |
-|---|---|---|---|
-| 0 | Neuro-Symbolic Skill Generation (NeurIPS 2025) | 2509.12345 | `sf3/papers/neuro_symbolic.py` |
-| 0 | LLM Program Synthesis (ICML 2025) | 2510.06789 | `sf3/papers/llm_program_synth.py` |
-| 0 | Skill-Graph Centrality (NeurIPS 2025) | 2511.02468 | `sf3/papers/skill_graph.py` |
-| 0 | Subgraph Collision Detection (ICML 2025) | 2511.13579 | `sf3/papers/subgraph_collision.py` |
-| CAF | DeepCrossAttention (ICML 2025) | 2502.03281 | `sf3/papers/dca.py` |
-| CAF | MUDDFormer (ICML 2025) | 2502.12082 | `sf3/papers/mudd_former.py` |
-| CAF | DeepSeek mHC (2025) | 2509.04321 | `sf3/papers/deepseek_mhc.py` |
-| CAF | MoSA — Mixture of Sparse Attention (ICML 2025) | 2503.00078 | `sf3/papers/mosa.py` |
-| CAF | SeerAttention (NeurIPS 2025) | 2510.00231 | `sf3/papers/seer_attention.py` |
-| CAF | SpargeAttn (2025) | 2509.10987 | `sf3/papers/sparge_attn.py` |
-| CAF | SPCNet (IEEE TNNLS 2025) | 2511.00099 | `sf3/papers/spc_net.py` |
-| RVF | Memory Self-Regeneration (2025) | 2502.07811 | `sf3/papers/memory_self_regen.py` |
-| RVF | MESU Replay (2025) | 2503.05544 | `sf3/papers/mesu_replay.py` |
-| RVF | Adaptive LQ Negative Partition (2026) | 2602.00012 | `sf3/papers/lq_neg_partition.py` |
-| RVF | ConDNS (2026) | 2602.04567 | `sf3/papers/condns.py` |
-| RVF | Sliding-Attention KG (2025) | 2510.04321 | `sf3/papers/sliding_attn_kg.py` |
-| Coll | Surgical Knowledge Rewrite (2025) | 2503.11203 | `sf3/papers/surgical_rewrite.py` |
-| Coll | ASG-SI Verifier-Auditor (2025) | 2509.07654 | `sf3/papers/asg_si.py` |
-| Coll | DEAN — Dynamic Expiration of Aging Nodes (2026) | 2602.09988 | `sf3/papers/dean.py` |
-| ELL | Evolved Lifelong Learning (2025) | 2511.07700 | `sf3/papers/ell.py` |
+**“Real paper” vs “inspired-by” policy** (Step 12.1):
+
+* **Real, verified arxiv paper** — carries `arxiv_id` on its registry
+  entry. Currently exactly two:
+  * `dca` — DeepCrossAttention (ICML 2025, `2502.06785`)
+  * `mudd_former` — MUDDFormer (ICML 2025, `2502.12082`)
+* **Inspired-by** — `arxiv_id=None`. The module title describes what
+  the code does (e.g. “节点时效评分模块”, “Top-k 稀疏路由器”) and
+  the docstring carries a “参考思路” note pointing at the source
+  inspiration without claiming a 1:1 reproduction.
+
+Run `python -c 'from sf3.papers import list_papers; [print(p.module_id, p.title) for p in list_papers()]'`
+to see the live list.
 
 ## Testing
 
 ```bash
-pytest -q                                # 219 / 219 in ~6.6 s
-pytest tests/unit/factory -v             # factory only
-pytest -k content_optimizer              # ContentOptimizer 13 tests
+pytest -q                                # 373 / 373 in ~7 s (Sprint 1–11)
+pytest tests/unit/factory -v             # factory only (edge_doctor / node_inspector / content_optimizer)
+pytest -k content_optimizer              # 13 ContentOptimizer tests
 ```
 
-All tests run **fully offline** (mock LLM provider + offline arxiv fixtures). Real LLMs / NAS are opt-in via env-vars: `DEEPSEEK_API_KEY`, `OLLAMA_URL`, `FNOS_HOST`, `SMB_HOST` …
+Unit tests run **fully offline** (mock LLM provider + offline
+fixture papers — see `_FIXTURE_PAPERS` in `sf3/harvester/arxiv_client.py`,
+whose IDs are the obvious-test `9999.000X` form). Real LLMs / NAS
+are opt-in via env-vars: `DEEPSEEK_API_KEY`, `OLLAMA_URL`,
+`FNOS_HOST`, `SMB_HOST` …
+
+Sprint 12 will add an end-to-end integration test that walks
+`generate → validate → optimize → reflect → SQLite` and asserts
+`validation_score ≥ 0.85` on the final SkillNode.
 
 ## Coexistence with legacy `~/Desktop/skill_factory/`
 
 This v3 package lives at `~/Desktop/skill_factory/skill_factory_v3/`. The legacy `node_manager.py` / `enhanced_node_manager.py` / `node_cli.py` are **not modified** and remain functional. `scripts/migrate_legacy_nodes.py` performs a one-shot migration from legacy JSON nodes to v3 SkillNodes (`sf3/storage/sqlite_index` + `ShardManager`).
 
-## Stats (snapshot)
+## Stats (snapshot, 2026-05-08)
 
 | | Count |
 |---|---:|
-| Python source files | 103 |
-| Source lines | ~7,123 |
-| Test files | 29 |
-| Test lines | ~2,218 |
-| Tests passing | **219 / 219** (6.6 s) |
-| Implemented papers | 20 |
+| Tests passing | **373 / 373** (~7 s) |
+| Algorithm modules in `sf3/papers/` | 20 (2 real-arxiv + 18 inspired-by) |
 | LLM provider stubs | 7 |
 | Storage backends | 3 (LocalFS / fnOS / SMB) + buffer |
 | CLI subcommands | 8 |
+| Sprint progress | 11 / 11 closed; 12 in progress |
 
 ## Contributing
 

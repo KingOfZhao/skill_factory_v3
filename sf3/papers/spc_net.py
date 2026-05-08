@@ -1,4 +1,12 @@
-"""papers/spc_net.py — SPCNet (IEEE TNNLS 2025) — curriculum recall scheduling."""
+"""papers/spc_net.py — 间隔课程回忆调度器.
+
+Returns a curriculum-progress scalar in [0, 1] given a recall cycle
+count + observation history. Used by ``caf/layer4_curriculum.py``
+to schedule which SkillNodes get re-attended next round.
+
+参考思路: SPCNet 的间隔重复课程思路 — 本模块采用一个简化的
+与回忆周期成比例的调度公式.
+"""
 
 from __future__ import annotations
 
@@ -35,11 +43,11 @@ def smoke_test() -> dict:
 
 register_paper(
     PaperEntry(
-        arxiv_id="2511.00099",
-        title="SPCNet: Spaced Curriculum Recall",
-        venue="IEEE TNNLS 2025",
-        module=__name__,
+        module_id="spc_net",
+        title="间隔课程回忆调度器",
         cls_name="SPCNet",
+        module=__name__,
+        reference_note="参考 SPCNet 的间隔重复课程思路",
         smoke_test=smoke_test,
         tags=("caf", "curriculum", "layer4"),
     )
