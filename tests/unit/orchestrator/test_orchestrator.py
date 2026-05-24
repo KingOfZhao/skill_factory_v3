@@ -142,3 +142,7 @@ def test_run_full_pipeline_writes_metrics_json(tmp_path: Path) -> None:
     assert on_disk["metrics_report"]["total"] == 14
     assert "harvest" in on_disk
     assert "ell" in payload
+    # Sprint 17: new pipeline stages produce output fields.
+    assert "are" in payload
+    assert "reflect" in payload
+    assert "spectral" in payload

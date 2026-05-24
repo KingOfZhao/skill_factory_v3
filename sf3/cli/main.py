@@ -122,15 +122,49 @@ def _root(
     full_run: bool = typer.Option(  # noqa: B008 — typer pattern
         False,
         "--full-run",
-        help="One-shot pipeline: harvest → gen → ARE → collide → NAS (Sprint 8).",
+        help="One-shot pipeline: harvest → CAF → RVF → collide → ARE → reflect → metrics.",
+    ),
+    offline: bool = typer.Option(  # noqa: B008 — typer pattern
+        False,
+        "--offline",
+        help="Run in offline mode (mock harvester + LLM).",
+    ),
+    report_path: str = typer.Option(  # noqa: B008 — typer pattern
+        "metrics.json",
+        "--report-path",
+        help="Path to write the pipeline metrics JSON.",
     ),
 ) -> None:
     """Top-level callback. Invoked even when no subcommand is given."""
     if full_run:
-        banner("sf3 --full-run", "harvest → gen → ARE → collide → NAS")
-        # Sprint 8 will wire this to sf3.orchestrator.pipeline.run_full_pipeline.
-        info("--full-run is implemented in Sprint 8 (orchestrator).")
-        ok("Sprint 1 placeholder: see plan §6 for delivery roadmap.")
+        banner(
+            "sf3 --full-run",
+            "harvest → CAF → RVF → collide → ARE → reflect → metrics",
+        )
+        from sf3.orchestrator.pipeline import run_full_pipeline_sync
+
+        result = run_full_pipeline_sync(
+            output_path=report_path,
+            offline=offline,
+        )
+        harvest = result.get("harvest", {})
+        info(f"  harvest     : pulled={harvest.get('pulled', 0)}  kept={harvest.get('kept', 0)}")
+        info(f"  rvf         : recovered={result.get('rvf_recovered', 0)}")
+        info(f"  collisions  : detected={result.get('collisions_detected', 0)}")
+        are = result.get("are", {})
+        if are:
+            info(
+                f"  ARE         : mode={are.get('edge_mode', 'n/a')}  "
+                f"edges_created={are.get('edges_created', 0)}"
+            )
+        reflect = result.get("reflect", {})
+        if reflect:
+            agg = reflect.get("aggregates", {})
+            info(
+                f"  reflect     : nodes={reflect.get('node_count', 0)}  "
+                f"Δscore={agg.get('delta_score_total', 0):.4f}"
+            )
+        ok(f"report → {report_path}")
         raise typer.Exit(0)
 
     # When no subcommand is provided typer auto-prints --help (no_args_is_help).
