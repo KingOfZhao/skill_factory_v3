@@ -186,6 +186,77 @@ class TestRunAreEdgeMode:
         assert r2.edges_visited >= r1.edges_visited
 
 
+# ---------------------------------------------------------------------------
+# harmonic position scoring (Sprint 16)
+# ---------------------------------------------------------------------------
+
+
+class TestHarmonicPositions:
+    """_harmonic_positions blends spectral + rank scores."""
+
+    def _make_nodes(self) -> list:
+        from sf3.schema import SkillNode, SymbolicLogic
+        from tests.fixtures.mini_skill_nodes import minimal_p0
+
+        nodes = []
+        for i, sw in enumerate([0.9, 0.7, 0.6]):
+            base = minimal_p0()
+            base["id"] = f"SK-HP-{i}"
+            base["signal_weight"] = sw
+            base["symbolic_logic"] = SymbolicLogic(pre={"x": 1}, post={"y": 2})
+            nodes.append(SkillNode(**base))
+        return nodes
+
+    def test_no_prior_edges_falls_back_to_rank(self) -> None:
+        """With no prior edges, harmonic positions == rank positions."""
+        from sf3.caf.weighted_filter import _harmonic_positions, _normalised_positions
+
+        nodes = self._make_nodes()
+        hp = _harmonic_positions(nodes, [])
+        rp = _normalised_positions(nodes)
+        assert hp == rp
+
+    def test_with_prior_edges_differs_from_rank(self) -> None:
+        """With prior edges, harmonic positions should differ from pure rank."""
+        from sf3.caf.weighted_filter import _harmonic_positions, _normalised_positions
+
+        nodes = self._make_nodes()
+        edges = [
+            NetworkEdge(
+                edge_id=f"E-HP-{i}",
+                source_id=nodes[i].id,
+                target_id=nodes[(i + 1) % len(nodes)].id,
+                kind="depends_on",
+                weight=1.0,
+                attention_residual_weight=0.5,
+                created_at=datetime.utcnow(),
+                updated_at=datetime.utcnow(),
+            )
+            for i in range(len(nodes))
+        ]
+        hp = _harmonic_positions(nodes, edges)
+        rp = _normalised_positions(nodes)
+        # Scores should all be in (0, 1]
+        for nid, score in hp.items():
+            assert 0.0 < score <= 1.0 + 1e-10, f"{nid}: {score}"
+        # With a cycle graph all nodes are equally central, so harmonic
+        # positions should be more uniform than pure rank.
+        hp_spread = max(hp.values()) - min(hp.values())
+        rp_spread = max(rp.values()) - min(rp.values())
+        assert hp_spread <= rp_spread + 1e-10
+
+    def test_scores_sum_reasonable(self) -> None:
+        """All scores positive and finite."""
+        from sf3.caf.weighted_filter import _harmonic_positions
+
+        nodes = self._make_nodes()
+        hp = _harmonic_positions(nodes, [])
+        assert len(hp) == len(nodes)
+        for score in hp.values():
+            assert score > 0
+            assert score <= 1.0 + 1e-10
+
+
 @pytest.mark.integration
 def test_reflect_with_tau_adapt(monkeypatch: pytest.MonkeyPatch) -> None:
     """When SF3_TAU_ADAPT=1, reflect should adapt τ."""

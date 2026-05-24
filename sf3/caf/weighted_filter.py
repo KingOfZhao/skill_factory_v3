@@ -389,6 +389,59 @@ def _normalised_positions(nodes: list[SkillNode]) -> dict[str, float]:
     return {node.id: 1.0 - i / n for i, node in enumerate(ordered)}
 
 
+def _harmonic_positions(
+    nodes: list[SkillNode],
+    prior_edges: list[NetworkEdge],
+    *,
+    blend: float = 0.6,
+) -> dict[str, float]:
+    """Topology-aware position scoring (Sprint 16).
+
+    Blends rank-based scores with spectral harmonic centrality from the
+    prior edge graph.  When no prior edges exist (cold start), falls back
+    to pure rank.
+
+    Parameters
+    ----------
+    blend
+        Weight of harmonic centrality vs rank.  0.0 = pure rank,
+        1.0 = pure harmonic. Default 0.6 favours topology.
+
+    Returns dict mapping node_id → score ∈ (0, 1].
+    """
+    rank_scores = _normalised_positions(nodes)
+    if not prior_edges:
+        return rank_scores
+
+    from sf3.caf.spectral import SpectralAnalyzer
+
+    sa = SpectralAnalyzer(prior_edges)
+    harmonic = sa.harmonic_centrality(steps=10, alpha=0.08)
+
+    # Merge: for nodes present in the harmonic map, blend; otherwise rank.
+    merged: dict[str, float] = {}
+    for nid, r_score in rank_scores.items():
+        h_score = harmonic.get(nid)
+        if h_score is not None:
+            merged[nid] = blend * h_score + (1.0 - blend) * r_score
+        else:
+            merged[nid] = r_score
+
+    # Re-normalise to [1/N, 1.0] to match the original contract.
+    if not merged:
+        return merged
+    lo = min(merged.values())
+    hi = max(merged.values())
+    span = hi - lo
+    n = len(nodes)
+    if span < 1e-15:
+        return rank_scores
+    return {
+        nid: 1.0 / n + (1.0 - 1.0 / n) * (v - lo) / span
+        for nid, v in merged.items()
+    }
+
+
 # ---------------------------------------------------------------------------
 # run_are — the public ARE entry point (signature unchanged since Sprint 9)
 # ---------------------------------------------------------------------------
@@ -446,7 +499,6 @@ def run_are(
     # ── Edge bookkeeping — write attention_residual_weight ────────
     t0 = time.perf_counter()
     deltas: list[dict] = []
-    arw_scores = _normalised_positions(survivors)
     edges_created = 0
     edges_updated = 0
     edges_visited = 0
@@ -457,7 +509,7 @@ def run_are(
     edge_mode = "dag" if use_dag else "path"
 
     if use_dag and len(survivors) >= 2:
-        # ── DAG mode (Sprint 15): heat-diffusion influence edges ──
+        # ── DAG mode (Sprint 15/16): heat-diffusion influence edges ──
         # Build a temporary SpectralAnalyzer from the existing persisted
         # edges, then run heat diffusion from each survivor to discover
         # pairwise influence.  Create an edge for every pair where the
@@ -467,6 +519,10 @@ def run_are(
 
         prior_edges = EdgeIndex().list_all()
         sa = SpectralAnalyzer(prior_edges)
+
+        # Sprint 16: use harmonic centrality for ARW scoring when prior
+        # graph exists; otherwise fall back to rank-based scoring.
+        arw_scores = _harmonic_positions(survivors, prior_edges)
 
         # For survivors not yet in the prior graph we still want edges,
         # so we fall back to ARW-average for pairs that the spectral
@@ -502,6 +558,7 @@ def run_are(
                     edges_updated += int(updated)
     else:
         # ── Path mode (legacy): consecutive linear chain ──────────
+        arw_scores = _normalised_positions(survivors)
         ranked = sorted(survivors, key=lambda n: (-n.signal_weight, n.id))
         for src, tgt in zip(ranked, ranked[1:], strict=False):
             edges_visited += 1

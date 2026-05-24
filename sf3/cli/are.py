@@ -124,7 +124,7 @@ def are_run(
         f"layer4 (SPC): {report.layer4_curriculum:3d}"
     )
     info(
-        f"  edges        : visited={report.edges_visited}  "
+        f"  edges        : mode={report.edge_mode}  visited={report.edges_visited}  "
         f"created={report.edges_created}  updated={report.edges_updated}"
     )
     info(

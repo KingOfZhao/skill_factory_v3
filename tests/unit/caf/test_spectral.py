@@ -181,3 +181,46 @@ def test_influence_ranking_order() -> None:
     ranking = sa.influence_ranking("X", steps=5, alpha=0.1)
     scores = [s for _, s in ranking]
     assert scores == sorted(scores, reverse=True)
+
+
+# ---------------------------------------------------------------------------
+# Harmonic centrality (Sprint 16)
+# ---------------------------------------------------------------------------
+
+
+@given(edges=edge_lists())
+@settings(max_examples=80)
+def test_harmonic_centrality_range(edges: list[NetworkEdge]) -> None:
+    """Harmonic centrality scores are in [0, 1]."""
+    sa = SpectralAnalyzer(edges)
+    hc = sa.harmonic_centrality(steps=5, alpha=0.05)
+    for nid, score in hc.items():
+        assert 0.0 - 1e-10 <= score <= 1.0 + 1e-10, f"{nid}: {score}"
+
+
+@given(edges=edge_lists())
+@settings(max_examples=80)
+def test_harmonic_centrality_max_is_one(edges: list[NetworkEdge]) -> None:
+    """At least one node has harmonic centrality = 1.0 (max normalised)."""
+    sa = SpectralAnalyzer(edges)
+    if sa.num_nodes < 2:
+        return
+    hc = sa.harmonic_centrality(steps=5, alpha=0.05)
+    assert max(hc.values()) >= 1.0 - 1e-10
+
+
+def test_harmonic_centrality_empty_graph() -> None:
+    """Empty graph → empty harmonic centrality."""
+    sa = SpectralAnalyzer([])
+    assert sa.harmonic_centrality() == {}
+
+
+def test_harmonic_centrality_triangle() -> None:
+    """Symmetric triangle → all nodes equally central."""
+    edges = [_make_edge("A", "B"), _make_edge("B", "C"), _make_edge("C", "A")]
+    sa = SpectralAnalyzer(edges)
+    hc = sa.harmonic_centrality(steps=10, alpha=0.08)
+    assert len(hc) == 3
+    # All should be equal (uniform = 1.0)
+    for score in hc.values():
+        assert abs(score - 1.0) < 1e-10

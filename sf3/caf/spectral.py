@@ -163,6 +163,44 @@ class SpectralAnalyzer:
         ranked = sorted(heat.items(), key=lambda kv: -kv[1])
         return ranked
 
+    def harmonic_centrality(
+        self, *, steps: int = 10, alpha: float = 0.08
+    ) -> dict[str, float]:
+        """Compute harmonic centrality for every node.
+
+        For each node *u*, runs heat diffusion from *u* and sums how much
+        heat every *other* node receives.  A node that spreads heat widely
+        is "important".  The raw scores are min-max normalised to [0, 1]
+        so callers can use them directly as position scores.
+
+        Mathematical interpretation:
+            ``c(u) = Σ_{v≠u} H(u→v)``  where ``H(u→v)`` is the heat at
+            *v* after diffusing from *u* for ``steps`` iterations.
+            This is the **out-influence** of *u* — how much of the
+            network *u* can reach.
+
+        Returns a dict mapping node_id → score ∈ [0, 1].
+        Empty graph returns ``{}``.
+        """
+        if not self._nodes:
+            return {}
+
+        raw: dict[str, float] = {}
+        for u in self._nodes:
+            heat = self.heat_diffusion(u, steps=steps, alpha=alpha)
+            raw[u] = sum(v for k, v in heat.items() if k != u)
+
+        # Min-max normalise to [0, 1].
+        if not raw:
+            return {}
+        lo = min(raw.values())
+        hi = max(raw.values())
+        span = hi - lo
+        if span < 1e-15:
+            # All nodes equally important → uniform score.
+            return dict.fromkeys(raw, 1.0)
+        return {nid: (v - lo) / span for nid, v in raw.items()}
+
     def algebraic_connectivity(self, *, max_iter: int = 100) -> float:
         """Estimate the Fiedler value (second-smallest eigenvalue of L).
 
