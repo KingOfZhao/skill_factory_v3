@@ -122,6 +122,70 @@ class TestTauAdaptIntegration:
 # reflect τ adaptation (env-gated)
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# run_are DAG mode (Sprint 15)
+# ---------------------------------------------------------------------------
+
+
+class TestRunAreEdgeMode:
+    """run_are edge_mode field and DAG vs path behaviour."""
+
+    def _make_nodes(self) -> list:
+        from sf3.schema import SkillNode, SymbolicLogic
+        from tests.fixtures.mini_skill_nodes import minimal_p0
+
+        nodes = []
+        for i, sw in enumerate([0.9, 0.7, 0.6]):
+            base = minimal_p0()
+            base["id"] = f"SK-DAG-{i}"
+            base["signal_weight"] = sw
+            base["symbolic_logic"] = SymbolicLogic(pre={"x": 1}, post={"y": 2})
+            nodes.append(SkillNode(**base))
+        return nodes
+
+    def test_path_mode_default(self) -> None:
+        from sf3.caf import reset_edge_store, run_are
+
+        reset_edge_store()
+        nodes = self._make_nodes()
+        report = run_are(nodes)
+        assert report.edge_mode == "path"
+        # 3 ranked survivors → 2 consecutive edges
+        assert report.edges_visited == 2
+        assert report.edges_created == 2
+
+    def test_dag_mode_cold_start(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """DAG mode on cold start (no prior edges) uses fallback seeding."""
+        monkeypatch.setenv("SF3_ARE_DAG", "1")
+        from sf3.caf import reset_edge_store, run_are
+
+        reset_edge_store()
+        nodes = self._make_nodes()
+        report = run_are(nodes)
+        assert report.edge_mode == "dag"
+        # Should still create edges via the high-ARW fallback path
+        assert report.edges_created >= 1
+
+    def test_dag_mode_with_prior_edges(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """DAG mode with prior edges uses heat diffusion for richer connectivity."""
+        from sf3.caf import reset_edge_store, run_are
+
+        reset_edge_store()
+        nodes = self._make_nodes()
+        # First run in path mode to seed the edge store
+        r1 = run_are(nodes)
+        assert r1.edge_mode == "path"
+        assert r1.edges_created >= 1
+
+        # Second run in DAG mode — should pick up the prior edges
+        monkeypatch.setenv("SF3_ARE_DAG", "1")
+        reset_edge_store()
+        r2 = run_are(nodes)
+        assert r2.edge_mode == "dag"
+        # DAG mode should visit at least as many edges as path mode
+        assert r2.edges_visited >= r1.edges_visited
+
+
 @pytest.mark.integration
 def test_reflect_with_tau_adapt(monkeypatch: pytest.MonkeyPatch) -> None:
     """When SF3_TAU_ADAPT=1, reflect should adapt τ."""

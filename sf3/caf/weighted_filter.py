@@ -450,17 +450,67 @@ def run_are(
     edges_created = 0
     edges_updated = 0
     edges_visited = 0
-    # Connect consecutive survivors (ranked) with `depends_on` edges. The
-    # ARE weight on each edge is the average of source / target ARW scores.
-    ranked = sorted(survivors, key=lambda n: (-n.signal_weight, n.id))
-    for src, tgt in zip(ranked, ranked[1:], strict=False):
-        edges_visited += 1
-        new_arw = (arw_scores[src.id] + arw_scores[tgt.id]) / 2.0
-        created, updated = _upsert_edge(
-            source=src, target=tgt, new_arw=new_arw, deltas=deltas
-        )
-        edges_created += int(created)
-        edges_updated += int(updated)
+
+    use_dag = os.environ.get("SF3_ARE_DAG", "").strip().lower() in (
+        "1", "true", "yes",
+    )
+    edge_mode = "dag" if use_dag else "path"
+
+    if use_dag and len(survivors) >= 2:
+        # ── DAG mode (Sprint 15): heat-diffusion influence edges ──
+        # Build a temporary SpectralAnalyzer from the existing persisted
+        # edges, then run heat diffusion from each survivor to discover
+        # pairwise influence.  Create an edge for every pair where the
+        # influence score exceeds a minimum threshold.
+        from sf3.caf.spectral import SpectralAnalyzer
+        from sf3.storage.edge_index import EdgeIndex
+
+        prior_edges = EdgeIndex().list_all()
+        sa = SpectralAnalyzer(prior_edges)
+
+        # For survivors not yet in the prior graph we still want edges,
+        # so we fall back to ARW-average for pairs that the spectral
+        # analyzer cannot reach.
+        _INF_THRESHOLD = 0.01  # Minimum heat-diffusion influence to create an edge
+        ranked = sorted(survivors, key=lambda n: (-n.signal_weight, n.id))
+
+        for src in ranked:
+            if sa.num_nodes > 0 and src.id in sa._nodes:  # noqa: SLF001
+                heat = sa.heat_diffusion(src.id, steps=10, alpha=0.08)
+            else:
+                heat = {}
+            for tgt in ranked:
+                if tgt.id == src.id:
+                    continue
+                influence = heat.get(tgt.id, 0.0)
+                if influence >= _INF_THRESHOLD:
+                    edges_visited += 1
+                    new_arw = influence * (arw_scores[src.id] + arw_scores[tgt.id]) / 2.0
+                    created, updated = _upsert_edge(
+                        source=src, target=tgt, new_arw=new_arw, deltas=deltas,
+                    )
+                    edges_created += int(created)
+                    edges_updated += int(updated)
+                elif (arw_scores[src.id] + arw_scores[tgt.id]) / 2.0 > 0.5:
+                    # Fallback: high-ARW pair not yet in the graph — seed edge
+                    edges_visited += 1
+                    new_arw = (arw_scores[src.id] + arw_scores[tgt.id]) / 2.0
+                    created, updated = _upsert_edge(
+                        source=src, target=tgt, new_arw=new_arw, deltas=deltas,
+                    )
+                    edges_created += int(created)
+                    edges_updated += int(updated)
+    else:
+        # ── Path mode (legacy): consecutive linear chain ──────────
+        ranked = sorted(survivors, key=lambda n: (-n.signal_weight, n.id))
+        for src, tgt in zip(ranked, ranked[1:], strict=False):
+            edges_visited += 1
+            new_arw = (arw_scores[src.id] + arw_scores[tgt.id]) / 2.0
+            created, updated = _upsert_edge(
+                source=src, target=tgt, new_arw=new_arw, deltas=deltas
+            )
+            edges_created += int(created)
+            edges_updated += int(updated)
     timing["edge_writeback_ms"] = (time.perf_counter() - t0) * 1000
 
     # ── Metaphor RVF threshold scan (NLP-layer revival) ───────────
@@ -498,6 +548,7 @@ def run_are(
         layer2_kept=l2_kept,
         layer3_routed=l3_routed,
         layer4_curriculum=len(survivors),
+        edge_mode=edge_mode,
         edges_visited=edges_visited,
         edges_created=edges_created,
         edges_updated=edges_updated,

@@ -35,6 +35,10 @@ class AREReport(BaseModel):
     layer4_curriculum: int = Field(default=0, ge=0, description="SPCNet final retained.")
 
     # Edge bookkeeping (the attention_residual_weight write-back).
+    edge_mode: str = Field(
+        default="path",
+        description="Edge generation strategy: 'path' (linear chain) or 'dag' (heat-diffusion).",
+    )
     edges_visited: int = Field(default=0, ge=0)
     edges_created: int = Field(default=0, ge=0)
     edges_updated: int = Field(default=0, ge=0)
