@@ -23,6 +23,23 @@ from sf3.schema import (
     SymbolicLogic,
     WasteCorpusEntry,
 )
+from sf3.schema.skill_node import SkillStatus
+
+
+def status_for_score(score: float) -> SkillStatus:
+    """Map a validation score to a lifecycle status.
+
+    Step 13.1 — extracted from :meth:`LifecycleOrchestrator.verify` so
+    the monotonicity invariant can be property-tested independently.
+
+    Monotone: ``s₁ \u2264 s₂  \u21d2  rank(status_for_score(s₁)) \u2264 rank(status_for_score(s₂))``
+    where ``quarantined < draft < active``.
+    """
+    if score >= 0.85:
+        return "active"
+    if score >= 0.5:
+        return "draft"
+    return "quarantined"
 
 
 class LifecycleOrchestrator:
@@ -109,13 +126,8 @@ class LifecycleOrchestrator:
             verification_log=causality["log"],
         )
         node.validation_score = causality["score"]
-        # Status gate — see docstring.
-        if node.validation_score >= 0.85:
-            node.status = "active"
-        elif node.validation_score >= 0.5:
-            node.status = "draft"
-        else:
-            node.status = "quarantined"
+        # Status gate — delegated to module-level status_for_score (13.1).
+        node.status = status_for_score(node.validation_score)
         return causality
 
     # ─── Sprint 9 Step 3 — single-node outer loop ─────────────────────────

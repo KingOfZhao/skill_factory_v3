@@ -36,6 +36,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from sf3.schema import SkillNode
+from sf3.schema.optics import DomainLens
 
 DEFAULT_INDEX_PATH = "~/.skill_factory/index.sqlite"
 
@@ -204,18 +205,12 @@ class SQLiteIndex:
         """
         with self._conn() as conn:
             payload = json.loads(node.model_dump_json())
-            # `cleaned` is intentionally unused on the write path:
-            # ``payload_json`` keeps tags verbatim, and the structured
-            # ``skills.domain`` / ``skill_metadata.lock_tags`` columns
-            # are denormalised query views that live alongside the
-            # canonical blob.
-            _, domain, lock_tags = _split_tags(list(node.tags))
-            # Step 12.3 — sync the canonical blob's `domain` field with
-            # whatever effective_domain we are about to write to the
-            # structured column. We do not touch other payload keys.
-            effective_domain = node.domain if node.domain is not None else domain
-            if payload.get("domain") != effective_domain:
-                payload["domain"] = effective_domain
+            # Step 13.1 — DomainLens is the single point of truth for
+            # the domain-consistency invariant (12.3).  sync_payload
+            # patches payload["domain"] so the blob and the structured
+            # column are written from the same source.
+            effective_domain = DomainLens.sync_payload(node, payload)
+            _, _, lock_tags = _split_tags(list(node.tags))
             payload_json = json.dumps(payload, default=str, ensure_ascii=False)
 
             # ---- Legacy `skill_nodes` (rollback shadow) ----------
