@@ -225,6 +225,34 @@ class LifecycleOrchestrator:
                 )
                 notes.extend(are_report_obj.notes)
 
+        # 3.5. Optional τ adaptation (Sprint 14, env-gated).
+        tau_before: float | None = None
+        tau_after: float | None = None
+        if not shallow and _os.environ.get("SF3_TAU_ADAPT", "").strip() in (
+            "1", "true", "yes"
+        ):
+            import math as _math
+
+            from sf3.caf.tau_adapter import adapt_tau as _adapt_tau
+
+            tau_before = node.time_decay_tau
+            # Build a synthetic history from the current signal weight at
+            # integer time offsets.  The true τ adapter needs a real history
+            # store (future sprint); for now we use the node's own weight
+            # at t=0..4 as a minimal bootstrap.
+            _sw = node.signal_weight
+            _history = [
+                (t, _sw * _math.exp(-t / max(1, node.time_decay_tau)))
+                for t in range(1, 5)
+            ]
+            tau_after = _adapt_tau(
+                node.time_decay_tau, _history, w0=_sw, lr=0.01, n_steps=3
+            )
+            node.time_decay_tau = tau_after
+            notes.append(
+                f"tau_adapt: {tau_before:.2f} -> {tau_after:.2f}"
+            )
+
         # 4. Final verify (catches stale validation_score after ARE).
         self.verify(node)
         after_score = node.validation_score

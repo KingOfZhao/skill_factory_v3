@@ -195,11 +195,19 @@ class SpectralAnalyzer:
                     deg += w
             L[i][i] = deg
 
-        # Power iteration on L to find the second-smallest eigenvalue.
-        # We use the shifted-inverse approach: find largest eigenvalue of
-        # (λ_max I - L) then λ₂ = λ_max - result.
-        # First, estimate λ_max via power iteration on L.
-        v = [1.0 / n**0.5] * n
+        # ── Step 1: find λ_max via power iteration on L ────────
+        # IMPORTANT: the constant vector 1/√n is the null eigenvector
+        # of L (L·1 = 0), so we must start orthogonal to it.
+        ones = [1.0 / n**0.5] * n
+        v = [float(i) - (n - 1) / 2.0 for i in range(n)]
+        # Project out the null-space component.
+        proj = sum(v[i] * ones[i] for i in range(n))
+        v = [v[i] - proj * ones[i] for i in range(n)]
+        norm = sum(x * x for x in v) ** 0.5
+        if norm < 1e-15:
+            return 0.0
+        v = [x / norm for x in v]
+
         lam_max = 0.0
         for _ in range(max_iter):
             w = self._matvec(L, v, n)
@@ -212,15 +220,18 @@ class SpectralAnalyzer:
         if lam_max < 1e-12:
             return 0.0
 
-        # Now power iteration on (λ_max I - L) deflated against 1/√n
-        # to find the largest eigenvalue of the deflated matrix, which
-        # corresponds to λ_max - λ₂.
-        v = [(-1.0) ** i / n**0.5 for i in range(n)]
+        # ── Step 2: find λ_max - λ₂ via power iteration on M = λ_max I - L,
+        # deflated against the constant eigenvector.  The largest
+        # eigenvalue of deflated M is λ_max - λ₂ (the Fiedler gap).
+        v = [(-1.0) ** i for i in range(n)]
+        proj = sum(v[i] * ones[i] for i in range(n))
+        v = [v[i] - proj * ones[i] for i in range(n)]
         norm = sum(x * x for x in v) ** 0.5
+        if norm < 1e-15:
+            return 0.0
         v = [x / norm for x in v]
 
         lam_shifted = 0.0
-        ones = [1.0 / n**0.5] * n
         for _ in range(max_iter):
             # w = (λ_max I - L) v
             Lv = self._matvec(L, v, n)

@@ -7,6 +7,8 @@ every symbol the rest of the codebase used to import from
 is still available at the package root.
 """
 
+from sf3.caf.spectral import SpectralAnalyzer
+from sf3.caf.tau_adapter import adapt_tau
 from sf3.caf.weighted_filter import (
     AREReport,
     CascadeStages,
@@ -33,4 +35,7 @@ __all__ = [
     # Edge-store API (tests + CLI)
     "get_edge_store",
     "reset_edge_store",
+    # Sprint 13.2 / 14 — spectral analysis + tau adaptation
+    "SpectralAnalyzer",
+    "adapt_tau",
 ]

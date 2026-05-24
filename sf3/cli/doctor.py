@@ -28,6 +28,15 @@ def doctor(
     llm: bool = typer.Option(False, "--llm", help="Check LLM provider balance (Sprint 8)."),
     rvf: bool = typer.Option(False, "--rvf", help="Check RVF extraction failure rate (Sprint 8)."),
     go_no_go: bool = typer.Option(False, "--go-no-go", help="14-metric Go/No-Go check (Sprint 8)."),
+    graph: bool = typer.Option(
+        False,
+        "--graph",
+        help=(
+            "Spectral analysis of the ARE edge network (Sprint 14). "
+            "Reports connected components, algebraic connectivity "
+            "(Fiedler value), and top-K nodes by heat-diffusion influence."
+        ),
+    ),
     edges: bool = typer.Option(
         False,
         "--edges",
@@ -98,6 +107,9 @@ def doctor(
         return
     if node:
         _run_node_check(node_id=node, top_k=top_k, json_out=as_json)
+        return
+    if graph:
+        _run_graph_check(top_k=top_k, json_out=as_json)
         return
     if edges:
         _run_edges_check(
@@ -394,6 +406,65 @@ def _run_edges_check(
             ),
             end="",
         )
+
+
+def _run_graph_check(
+    *,
+    top_k: int,
+    json_out: bool,
+) -> None:
+    """``sf3 doctor --graph`` — Sprint 14 spectral analysis of the ARE edge network.
+
+    Uses :class:`~sf3.caf.spectral.SpectralAnalyzer` to compute:
+    * Connected components (count + sizes)
+    * Algebraic connectivity (Fiedler value λ₂)
+    * Top-K influential nodes per component (heat diffusion)
+    """
+    import json as _json
+
+    from sf3.caf.spectral import SpectralAnalyzer
+    from sf3.storage.edge_index import EdgeIndex
+
+    edges = EdgeIndex().list_all()
+    sa = SpectralAnalyzer(edges)
+    comps = sa.connected_components()
+    fiedler = sa.algebraic_connectivity(max_iter=200)
+
+    # For each component, find the most influential node via heat diffusion.
+    comp_details: list[dict] = []
+    for comp in comps:
+        seed = sorted(comp)[0]
+        ranking = sa.influence_ranking(seed, steps=15, alpha=0.08)
+        # Keep only nodes in this component.
+        comp_ranking = [(nid, score) for nid, score in ranking if nid in comp]
+        comp_details.append({
+            "size": len(comp),
+            "seed": seed,
+            "top_nodes": [
+                {"id": nid, "influence": round(score, 6)}
+                for nid, score in comp_ranking[:top_k]
+            ],
+        })
+
+    payload = {
+        "num_nodes": sa.num_nodes,
+        "num_edges": sa.num_edges,
+        "num_components": len(comps),
+        "algebraic_connectivity": round(fiedler, 6),
+        "components": comp_details,
+    }
+
+    if json_out:
+        print(_json.dumps(payload, indent=2))
+        return
+
+    banner("sf3 doctor --graph", f"{sa.num_nodes} nodes, {sa.num_edges} edges")
+    ok(f"connected components : {len(comps)}")
+    ok(f"algebraic connectivity (λ₂) : {fiedler:.6f}")
+    for i, cd in enumerate(comp_details, 1):
+        info(f"\n  component {i} — {cd['size']} nodes (seed: {cd['seed']})")
+        for j, nd in enumerate(cd["top_nodes"], 1):
+            info(f"    {j:>2}. {nd['id']:<36s}  influence={nd['influence']:.6f}")
 
 
 def _run_node_check(
