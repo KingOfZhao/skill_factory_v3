@@ -40,7 +40,7 @@ llm = [
 # Sprint 4-6: ARE compute
 compute = [
     "torch>=2.2,<3.0",
-    "sentence-transformers>=2.7,<6.0",
+    "sentence-transformers>=2.7,<7.0",
     "faiss-cpu>=1.8,<2.0",
     "networkx>=3.2,<4.0",
     "sqlmodel>=0.0.16,<1.0",
